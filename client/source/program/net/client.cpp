@@ -6,7 +6,8 @@
 #include "program/albw_config.hpp"
 #include "program/config/config_file.hpp"
 #include "program/loggers.hpp"
-#include "lib/reloc/reloc.hpp"
+#include "lib/reloc/reloc.hpp"  /* Elf_* types, util::GetModuleInfo */
+#include <cstring>
 
 namespace albw::net {
 
@@ -30,17 +31,48 @@ namespace albw::net {
          * test: 64x MapMemory() = InvalidMemoryRegion, then an assertion abort).
          * So look up the SDK's allocator by name and use that instead.
          */
-        void* AllocGameHeap(size_t size) {
+        /*
+         * Find an exported symbol in nnSdk by reading its ELF dynamic section
+         * straight from the MOD0 header. exl::reloc::GetSymbol goes through rtld's
+         * ModuleObject, whose layout differs on BotW 1.0.0's old SDK (run 3:
+         * lookups found nothing), so don't depend on it.
+         */
+        const Elf_Sym* FindSdkSymbol(const char* name, uintptr_t& base_out) {
             using namespace exl::util;
             if (!HasModule(ModuleIndex::Sdk))
                 return nullptr;
-            const uintptr_t sdk_base = GetModuleInfo(ModuleIndex::Sdk).m_Total.m_Start;
+            const auto& info = GetModuleInfo(ModuleIndex::Sdk);
+            const uintptr_t base = info.m_Total.m_Start;
+            base_out = base;
 
-            if (auto* sym = exl::reloc::GetSymbol(ModuleIndex::Sdk, "aligned_alloc"); sym && sym->st_value) {
+            const Elf_Sym* symtab = nullptr;
+            const char* strtab = nullptr;
+            for (const Elf_Dyn* d = info.m_Mod->GetDynamic(); d->d_tag != DT_NULL; d++) {
+                if (d->d_tag == DT_SYMTAB) symtab = reinterpret_cast<const Elf_Sym*>(base + d->d_un.d_val);
+                if (d->d_tag == DT_STRTAB) strtab  = reinterpret_cast<const char*>(base + d->d_un.d_val);
+            }
+            /* Toolchains put .dynsym right before .dynstr, so that bounds the table. */
+            if (!symtab || !strtab || reinterpret_cast<uintptr_t>(strtab) <= reinterpret_cast<uintptr_t>(symtab))
+                return nullptr;
+            const size_t count = (reinterpret_cast<uintptr_t>(strtab) - reinterpret_cast<uintptr_t>(symtab)) / sizeof(Elf_Sym);
+
+            for (size_t i = 1; i < count; i++) {
+                const Elf_Sym& s = symtab[i];
+                if (s.st_value == 0 || s.st_shndx == SHN_UNDEF)
+                    continue;
+                if (std::strcmp(strtab + s.st_name, name) == 0)
+                    return &s;
+            }
+            return nullptr;
+        }
+
+        void* AllocGameHeap(size_t size) {
+            uintptr_t sdk_base = 0;
+            if (auto* sym = FindSdkSymbol("aligned_alloc", sdk_base)) {
                 auto fn = reinterpret_cast<void* (*)(size_t, size_t)>(sdk_base + sym->st_value);
                 return fn(0x1000, size);
             }
-            if (auto* sym = exl::reloc::GetSymbol(ModuleIndex::Sdk, "malloc"); sym && sym->st_value) {
+            if (auto* sym = FindSdkSymbol("malloc", sdk_base)) {
                 /* Over-allocate and align by hand; the block is never freed. */
                 auto fn = reinterpret_cast<void* (*)(size_t)>(sdk_base + sym->st_value);
                 uintptr_t raw = reinterpret_cast<uintptr_t>(fn(size + 0x1000));
