@@ -6,6 +6,7 @@
 #include "program/albw_config.hpp"
 #include "program/config/config_file.hpp"
 #include "program/loggers.hpp"
+#include "lib/reloc/reloc.hpp"
 
 namespace albw::net {
 
@@ -15,11 +16,39 @@ namespace albw::net {
         constexpr size_t SocketPoolSize      = 0x600000;
         constexpr size_t SocketAllocPoolSize = 0x20000;
         constexpr s32    SocketConcurrency   = 14;
-        alignas(0x1000) u8 s_socket_pool[SocketPoolSize];
+        alignas(0x1000) u8 s_socket_pool_fallback[SocketPoolSize];
 
         constexpr size_t ThreadStackSize = 0x8000;
-        alignas(0x1000) u8 s_thread_stack[ThreadStackSize];
         nn::os::ThreadType s_thread;
+
+        /*
+         * Page-aligned memory from the game's own heap (nnSdk's allocator), or null.
+         *
+         * The module's malloc is exlaunch's fake heap, which lives in the module's
+         * .bss. nn::os::CreateThread can't use that for a stack: it aliases the
+         * stack with svcMapMemory, which only accepts heap memory (first in-game
+         * test: 64x MapMemory() = InvalidMemoryRegion, then an assertion abort).
+         * So look up the SDK's allocator by name and use that instead.
+         */
+        void* AllocGameHeap(size_t size) {
+            using namespace exl::util;
+            if (!HasModule(ModuleIndex::Sdk))
+                return nullptr;
+            const uintptr_t sdk_base = GetModuleInfo(ModuleIndex::Sdk).m_Total.m_Start;
+
+            if (auto* sym = exl::reloc::GetSymbol(ModuleIndex::Sdk, "aligned_alloc"); sym && sym->st_value) {
+                auto fn = reinterpret_cast<void* (*)(size_t, size_t)>(sdk_base + sym->st_value);
+                return fn(0x1000, size);
+            }
+            if (auto* sym = exl::reloc::GetSymbol(ModuleIndex::Sdk, "malloc"); sym && sym->st_value) {
+                /* Over-allocate and align by hand; the block is never freed. */
+                auto fn = reinterpret_cast<void* (*)(size_t)>(sdk_base + sym->st_value);
+                uintptr_t raw = reinterpret_cast<uintptr_t>(fn(size + 0x1000));
+                return raw ? reinterpret_cast<void*>((raw + 0xFFF) & ~uintptr_t(0xFFF)) : nullptr;
+            }
+            Logging.Log("[albw] no allocator found in nnSdk");
+            return nullptr;
+        }
 
         Client s_client;
 
@@ -42,8 +71,16 @@ namespace albw::net {
             return;
         m_status = Status::Connecting;
 
+        void* stack = AllocGameHeap(ThreadStackSize);
+        if (stack == nullptr) {
+            Logging.Log("[albw] could not allocate the network thread stack from the game heap");
+            m_status = Status::Error;
+            return;
+        }
+        Logging.Log("[albw] network thread stack @ 0x%lx", reinterpret_cast<uintptr_t>(stack));
+
         /* Priority 16 is roughly "normal"; core 2 keeps us off the game's busiest core. */
-        Result rc = nn::os::CreateThread(&s_thread, ThreadEntry, this, s_thread_stack, ThreadStackSize, 16, 2);
+        Result rc = nn::os::CreateThread(&s_thread, ThreadEntry, this, stack, ThreadStackSize, 16, 2);
         if (rc != 0) {
             Logging.Log("[albw] CreateThread failed: 0x%x", rc);
             m_status = Status::Error;
@@ -75,7 +112,14 @@ namespace albw::net {
     }
 
     bool Client::OpenSocket() {
-        Result rc = nn::socket::Initialize(s_socket_pool, SocketPoolSize, SocketAllocPoolSize, SocketConcurrency);
+        /* Prefer game-heap memory here too (the pool becomes transfer memory, which
+           may have the same heap-only rule as thread stacks); fall back to .bss. */
+        void* pool = AllocGameHeap(SocketPoolSize);
+        Logging.Log("[albw] socket pool from %s", pool ? "game heap" : "module .bss");
+        if (pool == nullptr)
+            pool = s_socket_pool_fallback;
+
+        Result rc = nn::socket::Initialize(pool, SocketPoolSize, SocketAllocPoolSize, SocketConcurrency);
         /* A non-zero result can mean the game already initialized sockets; carry on and
            let Socket() tell us whether networking actually works. */
         Logging.Log("[albw] nn::socket::Initialize -> 0x%x", rc);
