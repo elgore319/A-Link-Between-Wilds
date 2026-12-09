@@ -1,6 +1,6 @@
 {
 	"name": "Application",
-	"title_id": "0x0100801011c3e000",
+	"title_id": "0x01007ef00011e000",
 	"title_id_range_min": "0x0100000000010000",
 	"title_id_range_max": "0x01ffffffffffffff",
 	"main_thread_stack_size": "0x00100000",
@@ -14,7 +14,7 @@
 	"disable_device_address_space_merge": false,
 	"optimize_memory_allocation": false,
 	"enable_alias_region_extra_size": false,
-	"address_space_type": 3,
+	"address_space_type": 1,
 	"filesystem_access": {
 		"permissions": "0xffffffffffffffff"
 	},
