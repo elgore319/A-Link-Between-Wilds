@@ -11,7 +11,9 @@
 #include "program/albw_config.hpp"
 #include "program/game/game_offsets.hpp"
 #include "program/game/game_version.hpp"
+#include "program/game/symbols.hpp"
 #include "program/net/client.hpp"
+#include <nn/os.hpp>
 
 namespace {
     u32 s_frame = 0;
@@ -53,23 +55,58 @@ HOOK_DEFINE_INLINE(PlayerUpdateHook) {
     }
 };
 
-/* The game's entry point, exported by the main executable and resolved at load. */
-extern "C" void nnMain();
-
 /*
- * exl_main runs while rtld is still loading modules, before the SDK's own
- * startup has run. nn::os is not initialised yet at that point, so
- * nn::os::CreateThread can't place the thread stack (in Ryujinx: 64 failed
- * MapMemory calls, then an assertion abort). By the time nnMain is called the
- * SDK is fully up, so the network thread is started from here instead.
+ * When to start the network thread.
+ *
+ * Its stack must come from the game's heap (see AllocGameHeap in client.cpp),
+ * and that heap isn't ready in exl_main or even at the start of nnMain (run 4:
+ * no allocator yet). The game's own heap is certainly up by the time the game
+ * creates its first thread, since that thread's stack comes from it. So hook
+ * nn::os::CreateThread and start ours just before the game's first one.
+ * Both overloads are hooked; our own CreateThread call passes straight through
+ * because s_net_started is already set.
  */
-HOOK_DEFINE_TRAMPOLINE(MainHook) {
-    static void Callback() {
-        Logging.Log("[albw] game starting, starting network thread");
+namespace {
+    bool s_net_started = false;
+
+    void StartNetworkOnce() {
+        if (s_net_started)
+            return;
+        s_net_started = true;
+        Logging.Log("[albw] game is creating its first thread; starting network thread");
         albw::net::GetClient().Start();
-        Orig();
+    }
+}
+
+HOOK_DEFINE_TRAMPOLINE(CreateThreadHook) {
+    static Result Callback(nn::os::ThreadType* t, nn::os::ThreadFunction f, void* arg, void* stack, size_t size, s32 prio, s32 core) {
+        StartNetworkOnce();
+        return Orig(t, f, arg, stack, size, prio, core);
     }
 };
+
+HOOK_DEFINE_TRAMPOLINE(CreateThreadNoCoreHook) {
+    static Result Callback(nn::os::ThreadType* t, nn::os::ThreadFunction f, void* arg, void* stack, size_t size, s32 prio) {
+        StartNetworkOnce();
+        return Orig(t, f, arg, stack, size, prio);
+    }
+};
+
+namespace {
+    void InstallThreadHooks() {
+        using exl::util::ModuleIndex;
+        int installed = 0;
+        if (uintptr_t a = albw::game::FindExport(ModuleIndex::Sdk, "_ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mii")) {
+            CreateThreadHook::InstallAtPtr(a);
+            installed++;
+        }
+        if (uintptr_t a = albw::game::FindExport(ModuleIndex::Sdk, "_ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mi")) {
+            CreateThreadNoCoreHook::InstallAtPtr(a);
+            installed++;
+        }
+        Logging.Log("[albw] %d CreateThread hook(s) installed", installed);
+    }
+}
 
 extern "C" void exl_main(void* x0, void* x1) {
     (void)x0; (void)x1;
@@ -92,8 +129,8 @@ extern "C" void exl_main(void* x0, void* x1) {
         client.EnableTestPattern();
     }
 
-    /* Too early to create threads here; see MainHook. */
-    MainHook::InstallAtFuncPtr(nnMain);
+    /* Too early to create threads here; see CreateThreadHook. */
+    InstallThreadHooks();
 }
 
 extern "C" NORETURN void exl_exception_entry() {
