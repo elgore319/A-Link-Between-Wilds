@@ -1,6 +1,6 @@
 {
 	"name": "Application",
-	"title_id": "0x0100801011c3e000",
+	"title_id": "0x01007ef00011e000",
 	"title_id_range_min": "0x0100000000010000",
 	"title_id_range_max": "0x01ffffffffffffff",
 	"main_thread_stack_size": "0x00100000",
@@ -10,7 +10,7 @@
 	"is_retail": true,
 	"pool_partition": 0,
 	"is_64_bit": true,
-	"address_space_type": 3,
+	"address_space_type": 1,
 	"filesystem_access": {
 		"permissions": "0x4000000000000000"
 	},

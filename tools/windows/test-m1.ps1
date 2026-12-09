@@ -159,7 +159,9 @@ if (-not $NoServer) {
 
     Write-Step "Starting server on port $Port (window titled 'ALBW server')"
     $serverScript = Join-Path $RepoRoot 'server\albw_server.py'
-    $cmd = "`$host.UI.RawUI.WindowTitle = 'ALBW server'; & $python -u '$serverScript' --port $Port 2>&1 | Tee-Object -FilePath '$serverLog'"
+    # Python logs to stderr, and Windows PowerShell 5.1 wraps each redirected stderr line in a red
+    # NativeCommandError, so normal log lines looked like errors. ForEach-Object ToString turns them back into plain text.
+    $cmd = "`$host.UI.RawUI.WindowTitle = 'ALBW server'; & $python -u '$serverScript' --port $Port 2>&1 | ForEach-Object ToString | Tee-Object -FilePath '$serverLog'"
     Start-Process powershell -ArgumentList '-NoExit', '-NoProfile', '-Command', $cmd | Out-Null
     Start-Sleep -Seconds 2
 }
