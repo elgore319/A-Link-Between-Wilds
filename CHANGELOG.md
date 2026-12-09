@@ -4,6 +4,9 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+- Module no longer aborts the game at boot. The network thread was created from `exl_main`, before the SDK had initialised `nn::os`, so `nn::os::CreateThread` failed to map the thread stack and asserted (first in-game test, BotW 1.0.0 on Ryujinx 1.1.1380). The thread now starts from a hook on `nnMain`.
+
 ### Changed
 - **Target game is now BotW 1.0.0 with no update, not 1.6.0** (decision 0009, supersedes 0002). README, guides, research notes and the offsets log updated; 1.6.0 addresses are kept as porting references only. The 1.0.0 player offsets still have to be found (see `docs/finding-offsets.md` §4).
 - `test-m1` reports the game version (Ryujinx's and the module's) and warns when an update is installed.

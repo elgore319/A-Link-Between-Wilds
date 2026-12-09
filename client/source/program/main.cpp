@@ -53,6 +53,24 @@ HOOK_DEFINE_INLINE(PlayerUpdateHook) {
     }
 };
 
+/* The game's entry point, exported by the main executable and resolved at load. */
+extern "C" void nnMain();
+
+/*
+ * exl_main runs while rtld is still loading modules, before the SDK's own
+ * startup has run. nn::os is not initialised yet at that point, so
+ * nn::os::CreateThread can't place the thread stack (in Ryujinx: 64 failed
+ * MapMemory calls, then an assertion abort). By the time nnMain is called the
+ * SDK is fully up, so the network thread is started from here instead.
+ */
+HOOK_DEFINE_TRAMPOLINE(MainHook) {
+    static void Callback() {
+        Logging.Log("[albw] game starting, starting network thread");
+        albw::net::GetClient().Start();
+        Orig();
+    }
+};
+
 extern "C" void exl_main(void* x0, void* x1) {
     (void)x0; (void)x1;
     exl::hook::Initialize();
@@ -74,7 +92,8 @@ extern "C" void exl_main(void* x0, void* x1) {
         client.EnableTestPattern();
     }
 
-    client.Start();
+    /* Too early to create threads here; see MainHook. */
+    MainHook::InstallAtFuncPtr(nnMain);
 }
 
 extern "C" NORETURN void exl_exception_entry() {
