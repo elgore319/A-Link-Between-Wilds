@@ -8,6 +8,7 @@
 #include "program/albw_config.hpp"
 #include "program/config/config_file.hpp"
 #include "program/loggers.hpp"
+#include "program/game/symbols.hpp"
 
 namespace albw::net {
 
@@ -17,11 +18,18 @@ namespace albw::net {
         constexpr size_t SocketPoolSize      = 0x600000;
         constexpr size_t SocketAllocPoolSize = 0x20000;
         constexpr s32    SocketConcurrency   = 14;
-        alignas(0x1000) u8 s_socket_pool[SocketPoolSize];
+        alignas(0x1000) u8 s_socket_pool_fallback[SocketPoolSize];
 
         constexpr size_t ThreadStackSize = 0x8000;
-        alignas(0x1000) u8 s_thread_stack[ThreadStackSize];
         nn::os::ThreadType s_thread;
+
+        /* Thread stacks and the socket pool must be game-heap memory; see game::AllocGameHeap. */
+        void* AllocGameHeap(size_t size) {
+            void* p = game::AllocGameHeap(size);
+            if (p == nullptr)
+                Logging.Log("[albw] game heap allocation of 0x%lx bytes failed", size);
+            return p;
+        }
 
         Client s_client;
         SocketApi s_api;
@@ -45,8 +53,16 @@ namespace albw::net {
             return;
         m_status = Status::Connecting;
 
+        void* stack = AllocGameHeap(ThreadStackSize);
+        if (stack == nullptr) {
+            Logging.Log("[albw] could not allocate the network thread stack from the game heap");
+            m_status = Status::Error;
+            return;
+        }
+        Logging.Log("[albw] network thread stack @ 0x%lx", reinterpret_cast<uintptr_t>(stack));
+
         /* Priority 16 is roughly "normal"; core 2 keeps us off the game's busiest core. */
-        Result rc = nn::os::CreateThread(&s_thread, ThreadEntry, this, s_thread_stack, ThreadStackSize, 16, 2);
+        Result rc = nn::os::CreateThread(&s_thread, ThreadEntry, this, stack, ThreadStackSize, 16, 2);
         if (rc != 0) {
             Logging.Log("[albw] CreateThread failed: 0x%x", rc);
             m_status = Status::Error;
@@ -90,7 +106,13 @@ namespace albw::net {
         /* Step 2: start the socket library. */
         if (s_api.Initialize) {
             Logging.Log("[albw] net step: initializing sockets");
-            Result rc = s_api.Initialize(s_socket_pool, SocketPoolSize, SocketAllocPoolSize, SocketConcurrency);
+            /* Prefer game-heap memory (the pool becomes transfer memory, which may have
+               the same heap-only rule as thread stacks); fall back to .bss. */
+            void* pool = AllocGameHeap(SocketPoolSize);
+            Logging.Log("[albw] socket pool from %s", pool ? "game heap" : "module .bss");
+            if (pool == nullptr)
+                pool = s_socket_pool_fallback;
+            Result rc = s_api.Initialize(pool, SocketPoolSize, SocketAllocPoolSize, SocketConcurrency);
             /* A non-zero result can mean the game already initialized sockets; carry on and
                let Socket() tell us whether networking actually works. */
             Logging.Log("[albw] nn::socket::Initialize -> 0x%x", rc);

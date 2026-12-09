@@ -4,6 +4,11 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+- Module no longer aborts the game at boot (first in-game tests, BotW 1.0.0 on Ryujinx 1.1.1380). `nn::os::CreateThread` aliases the thread stack with `svcMapMemory`, which only accepts heap memory, but the stack was a static array in the module's `.bss`; 64 failed `MapMemory` calls, then an assertion abort. The stack (and the socket pool, with a `.bss` fallback) now come from the game's allocator: on 1.0.0 the main executable defines `aligned_alloc`/`malloc` and nnSdk only imports them; the module's own `malloc` is exlaunch's fake heap. Exports are found by reading each module's dynamic symbol table from its MOD0 header (`program/game/symbols.hpp`), since `exl::reloc::GetSymbol` found nothing on 1.0.0's old rtld. Because the game's heap isn't ready at load or at `nnMain`, the network thread now starts from a hook on `nn::os::CreateThread`, just before the game creates its first thread.
+- `main.npdm` (built from `client/config.json`) didn't match BotW 1.0.0's own: exlaunch's example title ID (`0100801011c3e000`, not `01007ef00011e000`) and a 39-bit address space (type 3), where 1.0.0's original npdm uses 36-bit (type 1). The old SDK misbehaves in the larger layout (run 3: a stack address truncated to 32 bits reached an IPC call). Both now match the original; priority 44, core 0 and the 1 MiB main stack already did.
+- The player scan's thread had the same `.bss` stack as the network thread. It now takes its stack from the game heap and starts alongside the network thread (from the `nn::os::CreateThread` hook).
+
 ### Changed
 - **Target game is now BotW 1.0.0 with no update, not 1.6.0** (decision 0009, supersedes 0002). README, guides, research notes and the offsets log updated; 1.6.0 addresses are kept as porting references only. The 1.0.0 player offsets still have to be found (see `docs/finding-offsets.md` §4).
 - `test-m1` reports the game version (Ryujinx's and the module's) and warns when an update is installed.

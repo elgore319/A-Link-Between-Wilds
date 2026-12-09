@@ -6,6 +6,7 @@
 #include <nn/os.hpp>
 #include "program/loggers.hpp"
 #include "program/game/player_scan.hpp"
+#include "program/game/symbols.hpp"
 
 namespace albw::game {
 
@@ -20,7 +21,6 @@ namespace albw::game {
         constexpr size_t MaxExtraData = 0x4000000;
 
         constexpr size_t ThreadStackSize = 0x4000;
-        alignas(0x1000) u8 s_thread_stack[ThreadStackSize];
         nn::os::ThreadType s_thread;
 
         void Sleep(s64 ms) { nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(ms)); }
@@ -146,8 +146,14 @@ namespace albw::game {
     }
 
     void StartPlayerScan() {
+        /* The stack must be game-heap memory, not .bss (see AllocGameHeap). */
+        void* stack = AllocGameHeap(ThreadStackSize);
+        if (stack == nullptr) {
+            Logging.Log("[albw] scan: could not allocate a thread stack from the game heap");
+            return;
+        }
         /* Priority 24 is below the network thread (16), so a long pass never delays packets. */
-        Result rc = nn::os::CreateThread(&s_thread, ThreadMain, nullptr, s_thread_stack, ThreadStackSize, 24, 2);
+        Result rc = nn::os::CreateThread(&s_thread, ThreadMain, nullptr, stack, ThreadStackSize, 24, 2);
         if (rc != 0) {
             Logging.Log("[albw] scan: CreateThread failed: 0x%x", rc);
             return;
