@@ -365,6 +365,7 @@ function Get-RyujinxLog {
 }
 
 Write-Step "Watching logs for up to $WaitSeconds s (Ctrl+C to stop early)"
+Write-Host '    Load a save once the module has joined, so the position read can be checked too.'
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
 $ryuLog = $null; $albwLines = @(); $problemLines = @(); $serverText = ''; $appLine = ''
 $scanShown = 0
@@ -401,10 +402,13 @@ while ((Get-Date) -lt $deadline) {
     if (($albwLines -match 'joined as player') -or ($serverText -match 'joined from')) {
         if (-not $joinedAt) {
             $joinedAt = Get-Date
-            Write-Ok 'Joined! Watching for another 30-45 seconds to make sure the game stays up...'
+            Write-Ok 'Joined! Load your save now; watching until the module reads your position (up to 3 minutes).'
         }
-        if ($albwLines -match '\] status: player') { break }
-        if (((Get-Date) - $joinedAt).TotalSeconds -gt 45) { break }
+        # Also wait for the module to find the player in memory (load a save to get
+        # there, decision 0007), for up to 3 minutes after joining.
+        $sawPos = [bool]($albwLines -match 'player pos \(')
+        if ($sawPos -and ($albwLines -match '\] status: player')) { break }
+        if (((Get-Date) - $joinedAt).TotalSeconds -gt 180) { break }
     }
     Start-Sleep -Seconds 3
 }
@@ -429,6 +433,9 @@ $checks = [ordered]@{
     'Joined (server log)'     = [bool]($serverText -match 'joined from')
     'Game is 1.0.0 (module)'  = [bool]$modVersionOk
     'Still running (heartbeat)' = [bool]($albwLines -match '\] status: player')
+    # M2 (decision 0007): informational, doesn't affect the verdict. Load a save within
+    # -WaitSeconds for this to be yes; the 'player pos' lines in the report show what was read.
+    'Player found in memory'  = [bool]($albwLines -match 'player in world')
 }
 $scanResult = @($albwLines | Where-Object { $_ -match 'scan RESULT' } | Select-Object -Last 1) -join ''
 if ($Scan) {

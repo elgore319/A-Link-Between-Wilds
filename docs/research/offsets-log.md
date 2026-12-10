@@ -17,9 +17,16 @@ Entry template:
 
 ---
 
+## 2026-12-09: 1.0.0 player pointer found by the in-game scan
+- Value (1.0.0): `PlayerInfo::sInstance` main+0x22B2C10; `PlayerInfo::mPlayerActor` +0x60; `Actor::mMtx` +0x398 (same field offsets as 1.6.0).
+- Status: 🔍 found by scan, in `game_offsets.hpp`; awaiting the reader's in-game check
+- How found: `find-link` scan on Ryujinx 1.1.1380, BotW 1.0.0 (build ID 2094F152836683A3632C6153FD84AB80). Result `kind=exact travel=396 rounds=4 candidates=1`; one chain only. Report: [2026-12-09_175730-scan.md](../test-reports/2026-12-09_175730-scan.md).
+- Verified by: pending. The module logs `[albw] player pos (...)` every 5 s; it should track Link while running.
+- Notes: `PlayerInfoPlayerPos=none`: the scan found no position copy at PlayerInfo `+0x88` on 1.0.0, so that comparison log may read garbage. Position before moving read (-1060, 250, 1830).
+
 ## 2026-11-12: in-game scan for the 1.0.0 player pointer
 - Value (1.0.0): pending. The scan logs `[albw] scan RESULT: PlayerInfoInstance=0x... PlayerInfoPlayerActor=0x... ActorMtx=0x... PlayerInfoPlayerPos=...`.
-- Status: 🔍 tool ready, not yet run
+- Status: ✅ run 2026-12-09, see the entry above
 - How found: `client/source/program/game/player_scan.hpp` ([decision 0010](../decisions/0010-in-game-player-scan.md)). Searches main's writable data for global → object `+0x60` → actor `+0x398` transform (plus the `+0x88` copy). Falls back to nearby offsets if that fails. Picks the chain that moves 50+ units while you run.
 - Verified by: not yet. Run `tools/windows/find-link.bat`; the report lands in `docs/test-reports/`. Then put the values in `game_offsets.hpp` and check them with [decomp-mapping.md](decomp-mapping.md)'s "How to verify in-game".
 - Notes: `kind=exact+copy` means 1.0.0 uses 1.6.0's field offsets, so only the global moved. `shifted` means the fields moved too. `travel` is how far the chain moved during the scan.
@@ -57,5 +64,5 @@ Entry template:
 - Status: 🔍 candidate
 - How found: struct layout from the decomp (1.5.0, size check 0x3B0 matches); 1.6.0 global from Pistonight/botw-symbols `listing_160.csv` (`e5f3b54`); the full chain `[main+0x2CA1140]+0x60 → +0x398` is used as the "main position matrix" by Pistonight/botw-save-state (`cff5bf2`), a working 1.6.0 mod. Full write-up: [decomp-mapping.md](decomp-mapping.md).
 - Verified by: not yet. Steps in decomp-mapping.md, "How to verify in-game".
-- Notes: 1.5.0 address of the global is main+0x25CDB60 (decomp `data_symbols.csv`). Reading this from the network thread would replace the planned player-update hook; needs a decision record (supersedes part of 0004) when implemented. Watch for a stale `mPlayerActor` during loads.
+- Notes: **In code since the feature/player-position PR** (`game_offsets.hpp`, decision 0007) but still unverified. The module logs `[albw] player pos (...) | PlayerInfo pos (...)` every 5 s; compare it with Cheat Engine or with where Link is. 1.5.0 address of the global is main+0x25CDB60 (decomp `data_symbols.csv`). Reading this from the network thread would replace the planned player-update hook; needs a decision record (supersedes part of 0004) when implemented. Watch for a stale `mPlayerActor` during loads.
 

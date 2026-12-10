@@ -23,6 +23,7 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
   - CI: parses every `.ps1` with Windows PowerShell 5.1 and dry-runs `test-m1.ps1 -InstallOnly` against a fake Ryujinx folder.
 - In-game player scan (decision 0010): the module searches memory for the pointer to Link's position and logs one `scan RESULT` line with the values for `game_offsets.hpp`, picked by watching which candidate moves while you run. Read-only, checked reads, low-priority thread; `RunPlayerScan` in `albw_config.hpp`. Double-click `tools/windows/find-link.bat` (`test-m1.ps1 -Scan`) to run it and get a report. Host tests in `client/tests/test_player_scan.cpp`, run in CI.
 - Startup game version check: the module reads the main executable's build ID and only hooks or reads the game on 1.0.0; on other builds it logs why and sends the test pattern. Host unit tests in `client/tests/test_build_id.cpp`, run in CI.
+- Module reads the real player position and yaw from the `PlayerInfo` pointer chain instead of sending the test pattern. On 1.0.0: `main+0x22B2C10` -> `+0x60` -> matrix at `+0x398`, found by the in-game player scan on 2026-12-09 (the global differs from 1.6.0's `0x2CA1140`; both field offsets match). Every pointer is checked against the memory map and every sample is sanity-checked; it stops sending while there's no player and logs its readings every 5 s for verification. Decision 0007; host tests in `client/tests/test_player_math.cpp`. The scan is now off (`RunPlayerScan = false`).
 - Research: `docs/research/decomp-mapping.md` maps the BotW decomp (1.5.0) to 1.6.0. Player position candidates via the `PlayerInfo` singleton (main+0x2CA1140 → +0x60 → matrix at +0x398) and M3 spawn functions, logged as 🔍 in the offsets log, with in-game verification steps.
 - Module reads server IP, port and player name from `sd:/albw/config.ini` at startup, falling back to the compiled-in defaults per setting; example file in `client/sdcard/albw/`, docs in `docs/configuration.md`, decision 0006. Can be compiled out with `UseConfigFile = false`.
 - Host-side unit tests for the config parser (`client/tests/`), run in CI with sanitizers.
@@ -33,3 +34,6 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - Switch module built on exlaunch (upstream `f9f4b0dd`): network thread, server join, 20 Hz state stream, test pattern until game offsets are known, inline player-update hook ready for offsets.
 - CI: server tests, protocol layout check, Switch module build with downloadable artifacts.
 - Docs: README, protocol spec, offset-finding guide, research log, roadmap, decision records 0001–0005.
+
+### Changed
+- `test-m1.ps1` keeps watching after the module joins until it also logs a player position (load a save), and reports "Player found in memory" as an extra, non-verdict check.

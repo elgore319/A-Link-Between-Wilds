@@ -38,8 +38,12 @@ namespace albw::config {
 
     /* Search the game's memory for the pointer to Link's position and log what
        it finds (game/player_scan.hpp, decision 0010). Read-only. Turn off once
-       the 1.0.0 offsets are in game_offsets.hpp. */
-    constexpr bool RunPlayerScan = true;
+       the 1.0.0 offsets are in game_offsets.hpp. Off: they are (scan run 2026-12-09). */
+    constexpr bool RunPlayerScan = false;
+    /* Read the player's position from game memory via the PlayerInfo pointer
+       chain (game_offsets.hpp, decision 0007). Set to false to go back to the
+       test pattern if the chain turns out to be wrong. */
+    constexpr bool ReadPlayerFromMemory = true;
 
     /* While game offsets aren't filled in yet (see game_offsets.hpp), send a fake
        player walking in a circle so the network path can be tested end to end. */
