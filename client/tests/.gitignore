@@ -2,3 +2,4 @@ test_config_parser
 test_build_id
 test_player_scan
 test_elf_symbols
+test_player_math

@@ -7,7 +7,9 @@
 #include "elf_symbols.hpp"
 #include "program/albw_config.hpp"
 #include "program/config/config_file.hpp"
+#include "program/game/player_reader.hpp"
 #include "program/loggers.hpp"
+#include "program/game/symbols.hpp"
 
 namespace albw::net {
 
@@ -17,11 +19,18 @@ namespace albw::net {
         constexpr size_t SocketPoolSize      = 0x600000;
         constexpr size_t SocketAllocPoolSize = 0x20000;
         constexpr s32    SocketConcurrency   = 14;
-        alignas(0x1000) u8 s_socket_pool[SocketPoolSize];
+        alignas(0x1000) u8 s_socket_pool_fallback[SocketPoolSize];
 
         constexpr size_t ThreadStackSize = 0x8000;
-        alignas(0x1000) u8 s_thread_stack[ThreadStackSize];
         nn::os::ThreadType s_thread;
+
+        /* Thread stacks and the socket pool must be game-heap memory; see game::AllocGameHeap. */
+        void* AllocGameHeap(size_t size) {
+            void* p = game::AllocGameHeap(size);
+            if (p == nullptr)
+                Logging.Log("[albw] game heap allocation of 0x%lx bytes failed", size);
+            return p;
+        }
 
         Client s_client;
         SocketApi s_api;
@@ -45,8 +54,16 @@ namespace albw::net {
             return;
         m_status = Status::Connecting;
 
+        void* stack = AllocGameHeap(ThreadStackSize);
+        if (stack == nullptr) {
+            Logging.Log("[albw] could not allocate the network thread stack from the game heap");
+            m_status = Status::Error;
+            return;
+        }
+        Logging.Log("[albw] network thread stack @ 0x%lx", reinterpret_cast<uintptr_t>(stack));
+
         /* Priority 16 is roughly "normal"; core 2 keeps us off the game's busiest core. */
-        Result rc = nn::os::CreateThread(&s_thread, ThreadEntry, this, s_thread_stack, ThreadStackSize, 16, 2);
+        Result rc = nn::os::CreateThread(&s_thread, ThreadEntry, this, stack, ThreadStackSize, 16, 2);
         if (rc != 0) {
             Logging.Log("[albw] CreateThread failed: 0x%x", rc);
             m_status = Status::Error;
@@ -65,6 +82,12 @@ namespace albw::net {
         m_rot_y = rot_y;
         m_game_tick = game_tick;
         m_have_local = true;
+        Unlock();
+    }
+
+    void Client::ClearLocalState() {
+        Lock();
+        m_have_local = false;
         Unlock();
     }
 
@@ -90,7 +113,13 @@ namespace albw::net {
         /* Step 2: start the socket library. */
         if (s_api.Initialize) {
             Logging.Log("[albw] net step: initializing sockets");
-            Result rc = s_api.Initialize(s_socket_pool, SocketPoolSize, SocketAllocPoolSize, SocketConcurrency);
+            /* Prefer game-heap memory (the pool becomes transfer memory, which may have
+               the same heap-only rule as thread stacks); fall back to .bss. */
+            void* pool = AllocGameHeap(SocketPoolSize);
+            Logging.Log("[albw] socket pool from %s", pool ? "game heap" : "module .bss");
+            if (pool == nullptr)
+                pool = s_socket_pool_fallback;
+            Result rc = s_api.Initialize(pool, SocketPoolSize, SocketAllocPoolSize, SocketConcurrency);
             /* A non-zero result can mean the game already initialized sockets; carry on and
                let Socket() tell us whether networking actually works. */
             Logging.Log("[albw] nn::socket::Initialize -> 0x%x", rc);
@@ -287,6 +316,50 @@ namespace albw::net {
                     m_my_id.load(), m_sent, m_received, others, m_send_errors);
     }
 
+    void Client::StepPlayerReader() {
+        m_reader_tick++;
+        game::PlayerSample sample;
+        bool present = game::ReadPlayer(sample);
+
+        if (present != m_player_present) {
+            m_player_present = present;
+            if (present) {
+                Logging.Log("[albw] player in world at (%.1f, %.1f, %.1f)", sample.pos[0], sample.pos[1], sample.pos[2]);
+            } else {
+                Logging.Log("[albw] player not in world, pausing state updates");
+            }
+        }
+
+        if (!present) {
+            /* Stop sending until the player is back (title screen, loading). The ping
+               keeps us joined, so other players just see us stand still. */
+            ClearLocalState();
+            return;
+        }
+
+        /* Set the previous position to the current one on the first sample after a
+           gap, so the velocity sent with it isn't a huge jump. */
+        Lock();
+        bool had_local = m_have_local;
+        Unlock();
+        if (!had_local) {
+            Lock();
+            for (int i = 0; i < 3; i++) m_prev_pos[i] = sample.pos[i];
+            Unlock();
+        }
+        SetLocalState(sample.pos, sample.yaw, m_reader_tick);
+
+        /* Every 5 s, log what we read, plus PlayerInfo::mPlayerPos for comparison,
+           so the offsets can be checked from the Ryujinx log alone. */
+        if (m_reader_tick % (config::SendRateHz * 5) == 0) {
+            float info_pos[3] = {};
+            bool have_info = game::ReadPlayerInfoPos(info_pos);
+            Logging.Log("[albw] player pos (%.2f, %.2f, %.2f) yaw %.3f | PlayerInfo pos %s(%.2f, %.2f, %.2f)",
+                        sample.pos[0], sample.pos[1], sample.pos[2], sample.yaw,
+                        have_info ? "" : "unreadable ", info_pos[0], info_pos[1], info_pos[2]);
+        }
+    }
+
     void Client::Run() {
         /* Give the game a few seconds to finish booting before we touch the network. */
         Sleep(5000);
@@ -313,7 +386,9 @@ namespace albw::net {
         int ticks_since_status = 0;
         while (true) {
             Pump();
-            if (m_test_pattern)
+            if (m_player_reader)
+                StepPlayerReader();
+            else if (m_test_pattern)
                 StepTestPattern();
             SendState();
 

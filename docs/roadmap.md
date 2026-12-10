@@ -11,10 +11,9 @@ Milestones are tracked as GitHub issues/milestones; this file is the overview. U
 
 ## M2: Real player data
 - [x] Detect the game build at startup and only touch game memory on 1.0.0 ([decision 0009](decisions/0009-target-botw-1-0-0.md))
-- [ ] Find the 1.0.0 offsets: the 1.6.0 research doesn't carry over ([what's needed](research/offsets-log.md))
-- [x] Module-side scan that finds `PlayerInfo::sInstance` on 1.0.0 by itself ([decision 0010](decisions/0010-in-game-player-scan.md); awaiting an in-game run with `find-link.bat`)
-- [ ] Find per-frame player function and position/rotation fields ([guide](finding-offsets.md))
-- [ ] Module sends real position
+- [x] Module-side scan that finds `PlayerInfo::sInstance` on 1.0.0 by itself ([decision 0010](decisions/0010-in-game-player-scan.md)): found `main+0x22B2C10` → `+0x60` → `+0x398`, same field offsets as 1.6.0 ([offsets log](research/offsets-log.md))
+- [x] Read position/rotation from the `PlayerInfo` pointer chain, no per-frame function needed ([decision 0007](decisions/0007-read-player-via-playerinfo.md))
+- [ ] Module sends real position (1.0.0 offsets wired in; awaiting in-game check)
 - [x] Read server address/name from a config file instead of compiling them in ([configuration](configuration.md); awaiting in-game test)
 
 ## M3: See each other

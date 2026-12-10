@@ -28,6 +28,27 @@ namespace albw::game::offsets {
     constexpr uintptr_t PlayerPosZ = 0;   /* float */
     constexpr uintptr_t PlayerRotY = 0;   /* float, radians; optional for now */
 
+    /* ---- Player via the PlayerInfo singleton (no hook needed) ----------------
+     * Chain: [main + PlayerInfoInstance] -> PlayerInfo
+     *        [PlayerInfo + PlayerInfoPlayerActor] -> player Actor
+     *        Actor + ActorMtx -> sead::Matrix34f (translation in column 3)
+     * 1.0.0 values from the in-game player scan (decision 0010, 2026-12-09,
+     * docs/test-reports/2026-12-09_175730-scan.md): the global differs from
+     * 1.6.0, the two field offsets are the same. Background on the chain:
+     * docs/research/decomp-mapping.md; log changes in offsets-log.md. */
+
+    /* ksys::act::PlayerInfo::sInstance on 1.0.0 (1.6.0: 0x2CA1140, 1.5.0: 0x25CDB60). */
+    constexpr uintptr_t PlayerInfoInstance = 0x22B2C10;
+    /* PlayerInfo::mPlayerActor (PlayerBase*), null when there's no player. */
+    constexpr uintptr_t PlayerInfoPlayerActor = 0x60;
+    /* PlayerInfo::mPlayerPos (Vector3f) on 1.6.0. Logged for comparison only; the
+       1.0.0 scan found no position copy here, so it may be elsewhere on 1.0.0. */
+    constexpr uintptr_t PlayerInfoPlayerPos = 0x88;
+    /* ksys::act::Actor::mMtx (sead::Matrix34f, 0x30 bytes). */
+    constexpr uintptr_t ActorMtx = 0x398;
+
+    inline constexpr bool HavePlayerPointerChain() { return PlayerInfoInstance != 0; }
+
     inline constexpr bool HavePlayerHook() { return PlayerUpdate != 0; }
     inline constexpr bool HavePlayerFields() { return PlayerPosX != 0; }
 }
