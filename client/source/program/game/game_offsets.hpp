@@ -73,9 +73,10 @@ namespace albw::game::offsets {
     /* ---- Once-per-frame game function (milestone 3) --------------------------
      * The controller device's calc (sead NinJoyNpadDevice-style): the only
      * caller in main of all five nn::hid::GetNpadState overloads, reached
-     * through its vtable (slots at main+0x19626F8 and +0x21B7A28). Controllers
-     * are read once per frame, so this should be too; the frame probe checks. */
-    constexpr uintptr_t FrameCalc = 0xA3083C;
+     * through its vtable (slot at main+0x1962728). Controllers are read once
+     * per frame, so this should be too; the frame probe checks.
+     * (main+0xA3083C, tried first, is the method before it: never called.) */
+    constexpr uintptr_t FrameCalc = 0xA30964;
 
     inline constexpr bool HavePlayerPointerChain() { return PlayerInfoInstance != 0; }
 

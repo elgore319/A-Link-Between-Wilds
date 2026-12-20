@@ -38,7 +38,11 @@ namespace albw::game {
         void TrySpawn() {
             using namespace offsets;
             PlayerSample me;
-            if (!ReadPlayer(me)) {
+            /* On the title screen the chain points at a placeholder while
+               PlayerInfo::mPlayerPos is still zero (run 2026-12-20). */
+            float info_pos[3];
+            if (!ReadPlayer(me) || !ReadPlayerInfoPos(info_pos) ||
+                (info_pos[0] == 0.0f && info_pos[1] == 0.0f && info_pos[2] == 0.0f)) {
                 s_player_frames = 0;
                 return;
             }
