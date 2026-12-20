@@ -41,11 +41,24 @@ namespace albw::game::offsets {
     constexpr uintptr_t PlayerInfoInstance = 0x22B2C10;
     /* PlayerInfo::mPlayerActor (PlayerBase*), null when there's no player. */
     constexpr uintptr_t PlayerInfoPlayerActor = 0x60;
-    /* PlayerInfo::mPlayerPos (Vector3f) on 1.6.0. Logged for comparison only; the
-       1.0.0 scan found no position copy here, so it may be elsewhere on 1.0.0. */
+    /* PlayerInfo::mPlayerPos (Vector3f), confirmed in 1.0.0's getPlayerPos (main+0x7AF038).
+       Logged for comparison only for now. */
     constexpr uintptr_t PlayerInfoPlayerPos = 0x88;
     /* ksys::act::Actor::mMtx (sead::Matrix34f, 0x30 bytes). */
     constexpr uintptr_t ActorMtx = 0x398;
+
+    /* ---- Spawning actors (milestone 3) ---------------------------------------
+     * Found by static analysis of 1.0.0 and not called yet; see offsets-log.md. */
+
+    /* ksys::act::ActorCreator::sInstance (pointer). */
+    constexpr uintptr_t ActorCreatorInstance = 0x232F788;
+    /* bool requestCreateActor(this, const char* name, sead::Heap*, BaseProcHandle*,
+                               InstParamPack*, map::Object*, int task_lane_id) */
+    constexpr uintptr_t ActorCreatorRequestCreateActor = 0x105E400;
+    /* ActorCreator::mBlockSpawns (bool): spawn requests fail while it's set. */
+    constexpr uintptr_t ActorCreatorBlockSpawns = 0x59;
+    /* void InstParamPack::Buffer::add(this, const void*, const sead::SafeString&, s32, EntryType) */
+    constexpr uintptr_t InstParamPackBufferAdd = 0xC4ED08;
 
     inline constexpr bool HavePlayerPointerChain() { return PlayerInfoInstance != 0; }
 

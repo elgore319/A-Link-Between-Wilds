@@ -14,6 +14,7 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - `test-m1` reports the game version (Ryujinx's and the module's) and warns when an update is installed.
 
 ### Added
+- Research: the 1.0.0 addresses of the game's actor-spawning functions (`ActorCreator::requestCreateActor` and related), found by static analysis and recorded in the offsets log and `game_offsets.hpp`. Nothing calls them yet. The same analysis confirms `PlayerInfo::mPlayerPos` (+0x88) and `Actor::mMtx` (+0x398) on 1.0.0.
 - Smooth movement for remote players (first part of M3): `net/remote_motion.hpp` shows each player 100 ms in the past and blends between states, hides jitter and single lost packets, jumps on warps, and drops impossible values. `Client::GetRemotePose()` returns the pose for any frame; the 30 s status log now lists where other players are. Nothing is drawn yet. Decision 0012; host tests in `client/tests/test_remote_motion.cpp`. Protocol layout and version unchanged; `game_tick` is now documented as 20 Hz ticks.
 - First-test polish:
   - The module finds the `nn::socket` functions in the game at runtime, trying each SDK spelling, instead of importing guessed names (decision 0011). A missing or misnamed function now logs `[albw] networking off: ...` plus the names the game does export, and the game keeps running, where before it would have crashed with no log line. IP and port are converted by our own tested code. Host tests in `client/tests/test_elf_symbols.cpp`, run in CI.
