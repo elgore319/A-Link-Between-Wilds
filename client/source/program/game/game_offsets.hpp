@@ -60,6 +60,23 @@ namespace albw::game::offsets {
     /* void InstParamPack::Buffer::add(this, const void*, const sead::SafeString&, s32, EntryType) */
     constexpr uintptr_t InstParamPackBufferAdd = 0xC4ED08;
 
+    /* Plumbing for the spawn recipe, from the game's own Epona spawn (main+0xA8C10..0xA8C94). */
+    /* GOT slot holding InstParamPack's vtable symbol (the vtable pointer is that + 0x10). */
+    constexpr uintptr_t InstParamPackVtableGot = 0x22645B8;
+    /* InstParamPack::Buffer clear (memset of 0xC4 bytes). */
+    constexpr uintptr_t InstParamPackBufferClear = 0xC4ECEC;
+    /* GOT slot holding sead::SafeString's vtable symbol (+ 0x10 as above). */
+    constexpr uintptr_t SafeStringVtableGot = 0x2264288;
+    /* GOT slot of the object whose +0x28 is the heap spawned actors use. */
+    constexpr uintptr_t SpawnHeapOwnerGot = 0x22645C8;
+
+    /* ---- Once-per-frame game function (milestone 3) --------------------------
+     * The controller device's calc (sead NinJoyNpadDevice-style): the only
+     * caller in main of all five nn::hid::GetNpadState overloads, reached
+     * through its vtable (slots at main+0x19626F8 and +0x21B7A28). Controllers
+     * are read once per frame, so this should be too; the frame probe checks. */
+    constexpr uintptr_t FrameCalc = 0xA3083C;
+
     inline constexpr bool HavePlayerPointerChain() { return PlayerInfoInstance != 0; }
 
     inline constexpr bool HavePlayerHook() { return PlayerUpdate != 0; }

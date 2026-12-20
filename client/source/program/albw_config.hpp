@@ -45,6 +45,15 @@ namespace albw::config {
        test pattern if the chain turns out to be wrong. */
     constexpr bool ReadPlayerFromMemory = true;
 
+    /* Hook a once-per-frame game function and log its call rate and thread
+       (game/frame_probe.hpp). Needed for milestone 3, to spawn and move the
+       other players' stand-ins from the game's own thread. 1.0.0 only. */
+    constexpr bool RunFrameProbe = true;
+    /* Test build only: spawn one SpawnTestActor 3 units in front of Link,
+       once, about 20 s after he appears, to try the spawn recipe. */
+    constexpr bool TrySpawnTest = true;
+    constexpr const char SpawnTestActor[] = "Item_Fruit_A";
+
     /* While game offsets aren't filled in yet (see game_offsets.hpp), send a fake
        player walking in a circle so the network path can be tested end to end. */
     constexpr bool SendTestPatternWithoutOffsets = true;
