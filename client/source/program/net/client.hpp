@@ -3,6 +3,7 @@
 #include <common.hpp>
 #include <atomic>
 #include "albw_protocol.h"
+#include "program/net/remote_motion.hpp"
 
 namespace albw::net {
 
@@ -13,6 +14,7 @@ namespace albw::net {
         albw_player_state last = {};   /* newest state received   */
         u32      last_seq = 0;
         u64      packets = 0;
+        RemoteMotion motion;           /* smooths `last` for drawing */
     };
 
     enum class Status : u8 {
@@ -43,6 +45,10 @@ namespace albw::net {
 
             /* Copies out remote player `id` (0..ALBW_MAX_PLAYERS-1). False if absent. */
             bool GetRemote(int id, RemotePlayer& out);
+
+            /* Where to draw remote player `id` right now, smoothed (remote_motion.hpp).
+               Call every frame. False if absent or no position received yet. */
+            bool GetRemotePose(int id, RemotePose& out);
 
             Status GetStatus() const { return m_status.load(); }
             int    GetMyId() const { return m_my_id.load(); }

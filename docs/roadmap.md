@@ -18,7 +18,8 @@ Milestones are tracked as GitHub issues/milestones; this file is the overview. U
 
 ## M3: See each other
 - [ ] Spawn a stand-in actor for each remote player
-- [ ] Drive it from network state with interpolation
+- [x] Smooth remote players' movement from network state ([decision 0012](decisions/0012-smooth-remote-players.md); host-tested)
+- [ ] Drive the stand-in actor from the smoothed state
 - [ ] Handle area/map changes and loading screens
 
 ## M4: Look right

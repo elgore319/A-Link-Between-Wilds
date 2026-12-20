@@ -3,3 +3,4 @@ test_build_id
 test_player_scan
 test_elf_symbols
 test_player_math
+test_remote_motion
