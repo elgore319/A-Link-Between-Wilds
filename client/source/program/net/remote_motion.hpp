@@ -40,6 +40,9 @@ namespace albw::net {
             static constexpr float   WarpBase     = 10.0f;   /* units */
             static constexpr float   WarpSpeed    = 100.0f;  /* units per second */
 
+            /* Senders may count full turns instead of wrapping, so allow plenty. */
+            static constexpr float   MaxAbsYaw    = 1000000.0f;
+
             void Reset() { m_count = 0; }
 
             /*
@@ -54,7 +57,7 @@ namespace albw::net {
                     if (!IsFinite(pos[i]) || !IsFinite(vel[i]) || Abs(pos[i]) > game::MaxAbsCoord)
                         return false;
                 }
-                if (!IsFinite(yaw) || Abs(yaw) > 100.0f)
+                if (!IsFinite(yaw) || Abs(yaw) > MaxAbsYaw)
                     return false;
 
                 Snapshot s;
@@ -148,11 +151,15 @@ namespace albw::net {
                 out.yaw = s.yaw;
             }
 
-            /* Push() limits yaw to +-100, so this loops a handful of times at most. */
+            /* To (-pi, pi]. Takes whole turns off in one step; Push() keeps the count in range. */
             static float Wrap(float a) {
-                while (a > game::math::Pi)   a -= 2 * game::math::Pi;
-                while (a <= -game::math::Pi) a += 2 * game::math::Pi;
-                return a;
+                constexpr double Turn = 6.283185307179586;
+                const double turns = a / Turn;
+                const int64_t whole = static_cast<int64_t>(turns + (turns < 0 ? -0.5 : 0.5));
+                float r = static_cast<float>(a - static_cast<double>(whole) * Turn);
+                if (r > game::math::Pi)   r -= 2 * game::math::Pi;
+                if (r <= -game::math::Pi) r += 2 * game::math::Pi;
+                return r;
             }
 
             static bool IsWarp(const Snapshot& a, const Snapshot& b) {

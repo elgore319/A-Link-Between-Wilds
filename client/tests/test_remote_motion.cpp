@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <limits>
 
 using albw::net::RemoteMotion;
@@ -122,6 +123,17 @@ namespace {
         CHECK(std::fabs(p.yaw) > 3.1f);
     }
 
+    void TestUnwrappedYaw() {
+        /* Found in-game: a sender that counts turns froze once its yaw passed 100. */
+        for (float turns : { 1.0f, 20.0f, 5000.0f, -5000.0f }) {
+            RemoteMotion m;
+            RemotePose p;
+            CHECK(Push(m, 7, 1, T0, 0, 1.0f + turns * 6.2831853f));
+            CHECK(m.Sample(T0, p));
+            CHECK(Near(p.pos[0], 7) && Near(p.yaw, 1.0, 0.01));
+        }
+    }
+
     void TestBadInputAndRestart() {
         RemoteMotion m;
         RemotePose p;
@@ -154,6 +166,7 @@ int main() {
     TestCoastThenStop();
     TestWarp();
     TestYawShortWay();
+    TestUnwrappedYaw();
     TestBadInputAndRestart();
     std::printf("remote_motion: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

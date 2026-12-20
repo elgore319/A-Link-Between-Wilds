@@ -72,7 +72,7 @@ def main() -> None:
             cx, cy, cz = args.center
             pos = (cx + math.cos(angle) * args.radius, cy, cz + math.sin(angle) * args.radius)
             vel = (-math.sin(angle) * args.radius * 0.8, 0.0, math.cos(angle) * args.radius * 0.8)
-            state = p.PlayerState(pos=pos, rot_y=angle + math.pi / 2, vel=vel,
+            state = p.PlayerState(pos=pos, rot_y=math.remainder(angle + math.pi / 2, math.tau), vel=vel,
                                   flags=p.STATE_GROUNDED, game_tick=tick)
             seq += 1
             tick += 1
