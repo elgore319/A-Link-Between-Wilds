@@ -41,13 +41,13 @@ Entry template:
 
 ## 2026-12-20: 1.0.0 player offsets confirmed in the code
 - Value (1.0.0): `PlayerInfo::mPlayerPos` +0x88; `Actor::mMtx` +0x398
-- Status: 🔍 confirmed statically; the in-game check of the reader is still pending
+- Status: ✅ confirmed statically and in-game (2026-12-20)
 - How found: the function that logs `"getPlayerPos"` (main+0x7AF038) returns `this + 0x88`. The function that applies spawn parameters to a new actor (main+0x105E558) starts by copying 0x30 bytes from `actor + 0x398`, the same matrix the scan found.
 - Notes: so `+0x88` is right on 1.0.0 after all, although the scan reported no copy there.
 
 ## 2026-12-09: 1.0.0 player pointer found by the in-game scan
 - Value (1.0.0): `PlayerInfo::sInstance` main+0x22B2C10; `PlayerInfo::mPlayerActor` +0x60; `Actor::mMtx` +0x398 (same field offsets as 1.6.0).
-- Status: 🔍 found by scan, in `game_offsets.hpp`; awaiting the reader's in-game check
+- Status: ✅ verified in-game 2026-12-20 ([report](../test-reports/2026-12-20_144946-m1.md)): follows Link while walking and matches `PlayerInfo::mPlayerPos`
 - How found: `find-link` scan on Ryujinx 1.1.1380, BotW 1.0.0 (build ID 2094F152836683A3632C6153FD84AB80). Result `kind=exact travel=396 rounds=4 candidates=1`; one chain only. Report: [2026-12-09_175730-scan.md](../test-reports/2026-12-09_175730-scan.md).
 - Verified by: pending. The module logs `[albw] player pos (...)` every 5 s; it should track Link while running.
 - Notes: `PlayerInfoPlayerPos=none`: the scan found no position copy at PlayerInfo `+0x88` on 1.0.0, so that comparison log may read garbage. Position before moving read (-1060, 250, 1830).
