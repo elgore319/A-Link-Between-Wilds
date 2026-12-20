@@ -18,5 +18,5 @@
 ## Consequences
 - M2 no longer depends on finding the player's update function.
 - Reads aren't synchronized with the game thread. One sample can mix rows from two frames (sub-frame error, invisible at 20 Hz), and the actor can be freed between checking and reading. The memory-map check stops crashes; the sanity checks stop most garbage. If garbage still gets through in testing, move the read onto the game thread with a hook on any cheap per-frame function. It wouldn't need to be the player's.
-- Yaw's sign and zero direction are unconfirmed and need checking in-game. A wrong convention only rotates remote players' facing; it doesn't affect position.
+- Checked in-game on 2026-12-20: yaw 0 faces +Z and -pi/2 faces -X, so forward is (sin yaw, 0, cos yaw). The position matches `PlayerInfo::mPlayerPos` exactly ([report](../test-reports/2026-12-20_144946-m1.md)).
 - These offsets are 1.6.0-only, consistent with [0002](0002-target-botw-1-6-0.md).

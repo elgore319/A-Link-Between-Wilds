@@ -14,6 +14,7 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - `test-m1` reports the game version (Ryujinx's and the module's) and warns when an update is installed.
 
 ### Added
+- Verified in-game on 2026-12-20: the module sends Link's real position and facing on 1.0.0. The reader matches `PlayerInfo::mPlayerPos` exactly, and yaw 0 faces +Z ([report](docs/test-reports/2026-12-20_144946-m1.md)).
 - Research: the 1.0.0 addresses of the game's actor-spawning functions (`ActorCreator::requestCreateActor` and related), found by static analysis and recorded in the offsets log and `game_offsets.hpp`. Nothing calls them yet. The same analysis confirms `PlayerInfo::mPlayerPos` (+0x88) and `Actor::mMtx` (+0x398) on 1.0.0.
 - Smooth movement for remote players (first part of M3): `net/remote_motion.hpp` shows each player 100 ms in the past and blends between states, hides jitter and single lost packets, jumps on warps, and drops impossible values. Facing angles of any number of turns are wrapped (the first in-game run froze a player whose angle passed 100 radians). `Client::GetRemotePose()` returns the pose for any frame; the 30 s status log now lists where other players are. Nothing is drawn yet. Decision 0012; host tests in `client/tests/test_remote_motion.cpp`. Protocol layout and version unchanged; `game_tick` is now documented as 20 Hz ticks.
 - First-test polish:
