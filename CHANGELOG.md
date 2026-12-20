@@ -4,6 +4,9 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+- M3 groundwork, tested in-game on 1.0.0: a hook on the game's controller update (main+0xA30964), which runs once per frame on `MainThread`, and a test-only spawn (`TrySpawnTest`) that made an apple appear next to Link ([report](docs/test-reports/2026-12-20_161741-m1.md)).
+
 ### Fixed
 - Module no longer aborts the game at boot (first in-game tests, BotW 1.0.0 on Ryujinx 1.1.1380). `nn::os::CreateThread` aliases the thread stack with `svcMapMemory`, which only accepts heap memory, but the stack was a static array in the module's `.bss`; 64 failed `MapMemory` calls, then an assertion abort. The stack (and the socket pool, with a `.bss` fallback) now come from the game's allocator: on 1.0.0 the main executable defines `aligned_alloc`/`malloc` and nnSdk only imports them; the module's own `malloc` is exlaunch's fake heap. Exports are found by reading each module's dynamic symbol table from its MOD0 header (`program/game/symbols.hpp`), since `exl::reloc::GetSymbol` found nothing on 1.0.0's old rtld. Because the game's heap isn't ready at load or at `nnMain`, the network thread now starts from a hook on `nn::os::CreateThread`, just before the game creates its first thread.
 - `main.npdm` (built from `client/config.json`) didn't match BotW 1.0.0's own: exlaunch's example title ID (`0100801011c3e000`, not `01007ef00011e000`) and a 39-bit address space (type 3), where 1.0.0's original npdm uses 36-bit (type 1). The old SDK misbehaves in the larger layout (run 3: a stack address truncated to 32 bits reached an IPC call). Both now match the original; priority 44, core 0 and the 1 MiB main stack already did.

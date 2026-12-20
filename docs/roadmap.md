@@ -17,7 +17,9 @@ Milestones are tracked as GitHub issues/milestones; this file is the overview. U
 - [x] Read server address/name from a config file instead of compiling them in ([configuration](configuration.md); awaiting in-game test)
 
 ## M3: See each other
-- [x] Find the 1.0.0 actor-spawning functions ([offsets log](research/offsets-log.md); not yet called)
+- [x] Find the 1.0.0 actor-spawning functions ([offsets log](research/offsets-log.md))
+- [x] Hook a once-per-frame function on the game's main thread (controller update, ~30 calls/s)
+- [x] Spawn a test actor from the mod (an apple appeared next to Link, 2026-12-20)
 - [ ] Spawn a stand-in actor for each remote player
 - [x] Smooth remote players' movement from network state ([decision 0012](decisions/0012-smooth-remote-players.md); host-tested)
 - [ ] Drive the stand-in actor from the smoothed state

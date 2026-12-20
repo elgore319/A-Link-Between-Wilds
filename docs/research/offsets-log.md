@@ -17,13 +17,23 @@ Entry template:
 
 ---
 
+## 2026-12-20: once-per-frame hook and first spawn on 1.0.0
+- Value (1.0.0):
+  - controller update (once per frame, `MainThread`): main+0xA30964, vtable slot main+0x1962728. It is the only caller of all five `nn::hid::GetNpadState` imports. (main+0xA3083C, the method before it, never runs.)
+  - `BaseProcHandle::isProcReady` main+0x103D888 (unit state == 2), `getProc` main+0x103DB10 (unit +0x10), `releaseAndWakeProc` main+0x103DBE8
+  - `InstParamPack` vtable GOT slot main+0x22645B8, `Buffer` clear main+0xC4ECEC, `SafeString` vtable GOT slot main+0x2264288, spawn heap owner GOT slot main+0x22645C8 (heap at +0x28)
+- Status: ✅ verified in-game 2026-12-20 ([report](../test-reports/2026-12-20_161741-m1.md))
+- How found: the hid imports' PLT stubs lead to the controller update. The wake step is what the game's own Epona code does after its request (main+0xA89F8..0xA8A94).
+- Verified by: hook counted 26–30 calls per second on `MainThread`. `requestCreateActor("Item_Fruit_A")` from the hook, then `releaseAndWakeProc` once ready: an apple appeared next to Link. Without the wake step the unit was created but nothing appeared.
+- Notes: `isProcReady` was already true on the frame after the request.
+
 ## 2026-12-20: how 1.0.0 calls requestCreateActor
 - Value (1.0.0), as done by the game when it spawns `GameRomHorseEpona` (call at main+0xA8C94):
   - `InstParamPack` on the stack (0xD8 bytes): vtable `[main+0x22645B8] + 0x10`, proc pointer 0 at +0x8, `Buffer` at +0x10, cleared with main+0xC4ECEC
   - position: `Buffer::add(&pos, SafeString("@P"), 12, 4)`; the `SafeString` is vtable `[main+0x2264288] + 0x10` plus the `char*`
   - heap: `*(*[main+0x22645C8] + 0x28)`; map object null; lane 2
   - handle: `BaseProcHandle`, 0x10 bytes, zeroed: unit pointer at +0, failed flag at +0x8
-- Status: 🔍 read from the code, not yet called
+- Status: ✅ used in-game 2026-12-20 (entry above)
 - How found: static analysis, same method as the entry below. `PlayerShockWave` (call at main+0x29F60C) uses the same heap and lane.
 - Notes: still needed is a game function that runs once per frame on the game's own thread, to spawn and move actors from. `PlayerInfo`'s two neighbours in main+0x709F64 are one-time setup, so they don't fit. Pick one by counting calls per second in a live run.
 
