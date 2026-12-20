@@ -27,7 +27,7 @@ Source of truth: [`protocol/albw_protocol.h`](../protocol/albw_protocol.h), mirr
 ## Session flow
 1. Client sends HELLO every ~1 s until it gets WELCOME or REJECT. A repeated HELLO from the same address gets the same id back.
 2. Server sends the newcomer a PLAYER_JOIN for each existing player, and everyone else a PLAYER_JOIN for the newcomer.
-3. Client streams PLAYER_STATE at 20 Hz; the server forwards each one unchanged to all other players.
+3. Client streams PLAYER_STATE at 20 Hz, with `game_tick` going up by one per 50 ms (receivers use it to space states evenly, [decision 0012](decisions/0012-smooth-remote-players.md)); the server forwards each one unchanged to all other players.
 4. Client sends PING once a second. Players silent for 5 s are dropped (PLAYER_LEAVE to everyone else).
 5. BYE leaves immediately.
 

@@ -37,6 +37,9 @@ namespace albw::net {
 
         void Sleep(s64 ms) { nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(ms)); }
 
+        /* The system tick runs at 19.2 MHz on every Switch. */
+        s64 NowUs() { return nn::os::GetSystemTick().GetInt64Value() * 10 / 192; }
+
         void CopyName(char* dst, const char* src, size_t max) {
             size_t i = 0;
             for (; i < max && src[i] != '\0'; i++) dst[i] = src[i];
@@ -264,6 +267,8 @@ namespace albw::net {
                     rp.last_seq = hdr.seq;
                     rp.packets++;
                     rp.active = true;
+                    rp.motion.Push(rp.last.pos, rp.last.rot_y, rp.last.vel, rp.last.game_tick,
+                                   1000000 / config::SendRateHz, NowUs());
                 }
                 Unlock();
                 break;
@@ -306,6 +311,16 @@ namespace albw::net {
         SetLocalState(pos, 0.0f, ++m_test_tick);
     }
 
+    bool Client::GetRemotePose(int id, RemotePose& out) {
+        if (id < 0 || id >= ALBW_MAX_PLAYERS)
+            return false;
+        const s64 now = NowUs();
+        Lock();
+        bool ok = m_remote[id].active && m_remote[id].motion.Sample(now, out);
+        Unlock();
+        return ok;
+    }
+
     void Client::LogStatus() {
         int others = 0;
         Lock();
@@ -314,6 +329,12 @@ namespace albw::net {
         Unlock();
         Logging.Log("[albw] status: player %d, %u packets sent, %u received, %d other player(s), %u send error(s)",
                     m_my_id.load(), m_sent, m_received, others, m_send_errors);
+        for (int i = 0; i < ALBW_MAX_PLAYERS; i++) {
+            RemotePose pose;
+            if (i != m_my_id.load() && GetRemotePose(i, pose))
+                Logging.Log("[albw] player %d is at (%.1f, %.1f, %.1f)%s", i, pose.pos[0], pose.pos[1], pose.pos[2],
+                            pose.fresh ? "" : " (not heard from lately)");
+        }
     }
 
     void Client::StepPlayerReader() {
