@@ -25,11 +25,30 @@ namespace albw::game {
         GetThreadNameFn s_get_name = nullptr;
 
         /* ---- one-shot spawn test ------------------------------------------- */
-        enum class SpawnState : int { Waiting, Requested, Refused, Blocked, NoCreator };
+        enum class SpawnState : int { Waiting, Requested, Refused, Blocked, NoCreator, Woken, Failed };
         std::atomic<int> s_spawn_state{static_cast<int>(SpawnState::Waiting)};
         u32 s_player_frames = 0;
         float s_spawn_pos[3] = {};
         alignas(16) u8 s_handle[0x10] = {};   /* BaseProcHandle: unit*, failed flag at +8 */
+        uintptr_t s_proc = 0;
+        u32 s_wait_frames = 0;
+
+        /* After the request: wait for the unit to be ready, then wake the actor. */
+        void FinishSpawn() {
+            using namespace offsets;
+            auto fn = [](uintptr_t off) { return exl::util::modules::GetTargetOffset(off); };
+            if (s_handle[8] != 0) {
+                s_spawn_state = static_cast<int>(SpawnState::Failed);
+                return;
+            }
+            if (!reinterpret_cast<bool (*)(void*)>(fn(BaseProcHandleIsProcReady))(s_handle)) {
+                ++s_wait_frames;
+                return;
+            }
+            s_proc = reinterpret_cast<uintptr_t (*)(void*)>(fn(BaseProcHandleGetProc))(s_handle);
+            reinterpret_cast<void (*)(void*)>(fn(BaseProcHandleReleaseAndWakeProc))(s_handle);
+            s_spawn_state = static_cast<int>(SpawnState::Woken);
+        }
 
         template<typename T> T At(uintptr_t main_offset) {
             return *reinterpret_cast<T*>(exl::util::modules::GetTargetOffset(main_offset));
@@ -94,8 +113,11 @@ namespace albw::game {
             if (s_get_thread && s_get_name && s_thread.load(std::memory_order_relaxed) == nullptr)
                 s_thread = s_get_name(s_get_thread());
             if constexpr (config::TrySpawnTest) {
-                if (s_spawn_state.load(std::memory_order_relaxed) == static_cast<int>(SpawnState::Waiting))
+                const int st = s_spawn_state.load(std::memory_order_relaxed);
+                if (st == static_cast<int>(SpawnState::Waiting))
                     TrySpawn();
+                else if (st == static_cast<int>(SpawnState::Requested))
+                    FinishSpawn();
             }
         }
     };
@@ -123,13 +145,15 @@ namespace albw::game {
 
         if constexpr (config::TrySpawnTest) {
             static const char* const names[] = {"waiting for Link", "requested", "refused by the game",
-                                                "blocked (spawns disabled)", "no ActorCreator"};
+                                                "blocked (spawns disabled)", "no ActorCreator",
+                                                "woken", "failed"};
             const int st = s_spawn_state.load();
             uintptr_t unit;
             __builtin_memcpy(&unit, s_handle, sizeof(unit));
-            Logging.Log("[albw] spawn test '%s': %s at (%.1f, %.1f, %.1f), handle unit 0x%lx failed %u",
+            Logging.Log("[albw] spawn test '%s': %s at (%.1f, %.1f, %.1f), handle unit 0x%lx failed %u, "
+                        "actor 0x%lx, waited %u frames",
                         config::SpawnTestActor, names[st], s_spawn_pos[0], s_spawn_pos[1], s_spawn_pos[2],
-                        unit, static_cast<unsigned>(s_handle[8]));
+                        unit, static_cast<unsigned>(s_handle[8]), s_proc, s_wait_frames);
         }
     }
 }

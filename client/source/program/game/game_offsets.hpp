@@ -60,6 +60,13 @@ namespace albw::game::offsets {
     /* void InstParamPack::Buffer::add(this, const void*, const sead::SafeString&, s32, EntryType) */
     constexpr uintptr_t InstParamPackBufferAdd = 0xC4ED08;
 
+    /* BaseProcHandle, after a request: the game's Epona code waits until
+       isProcReady (unit state 2), then calls releaseAndWakeProc so the actor
+       starts running. Without that the actor is created but stays asleep. */
+    constexpr uintptr_t BaseProcHandleIsProcReady = 0x103D888;
+    constexpr uintptr_t BaseProcHandleGetProc = 0x103DB10;
+    constexpr uintptr_t BaseProcHandleReleaseAndWakeProc = 0x103DBE8;
+
     /* Plumbing for the spawn recipe, from the game's own Epona spawn (main+0xA8C10..0xA8C94). */
     /* GOT slot holding InstParamPack's vtable symbol (the vtable pointer is that + 0x10). */
     constexpr uintptr_t InstParamPackVtableGot = 0x22645B8;
