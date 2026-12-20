@@ -17,6 +17,7 @@ Milestones are tracked as GitHub issues/milestones; this file is the overview. U
 - [x] Read server address/name from a config file instead of compiling them in ([configuration](configuration.md); awaiting in-game test)
 
 ## M3: See each other
+- [x] Find the 1.0.0 actor-spawning functions ([offsets log](research/offsets-log.md); not yet called)
 - [ ] Spawn a stand-in actor for each remote player
 - [x] Smooth remote players' movement from network state ([decision 0012](decisions/0012-smooth-remote-players.md); host-tested)
 - [ ] Drive the stand-in actor from the smoothed state

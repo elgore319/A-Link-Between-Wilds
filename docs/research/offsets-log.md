@@ -17,6 +17,34 @@ Entry template:
 
 ---
 
+## 2026-12-20: how 1.0.0 calls requestCreateActor
+- Value (1.0.0), as done by the game when it spawns `GameRomHorseEpona` (call at main+0xA8C94):
+  - `InstParamPack` on the stack (0xD8 bytes): vtable `[main+0x22645B8] + 0x10`, proc pointer 0 at +0x8, `Buffer` at +0x10, cleared with main+0xC4ECEC
+  - position: `Buffer::add(&pos, SafeString("@P"), 12, 4)`; the `SafeString` is vtable `[main+0x2264288] + 0x10` plus the `char*`
+  - heap: `*(*[main+0x22645C8] + 0x28)`; map object null; lane 2
+  - handle: `BaseProcHandle`, 0x10 bytes, zeroed: unit pointer at +0, failed flag at +0x8
+- Status: 🔍 read from the code, not yet called
+- How found: static analysis, same method as the entry below. `PlayerShockWave` (call at main+0x29F60C) uses the same heap and lane.
+- Notes: still needed is a game function that runs once per frame on the game's own thread, to spawn and move actors from. `PlayerInfo`'s two neighbours in main+0x709F64 are one-time setup, so they don't fit. Pick one by counting calls per second in a live run.
+
+## 2026-12-20: M3 spawn functions on 1.0.0
+- Value (1.0.0):
+  - `ActorCreator::sInstance` main+0x232F788 (GOT slot main+0x22645C0)
+  - `ActorCreator::requestCreateActor` main+0x105E400, `createActor` main+0x105E2BC, `createActor_` main+0x105E138, `eraseActor` main+0x105F140, `enableDistanceUnloadChecks` main+0x105F04C, `addScale(pack, float)` main+0x105F194
+  - `InstParamPack::Buffer::add(data, name, size, type)` main+0xC4ED08, `Buffer::pop` main+0xC4EEB0
+  - `BaseProcMgr::sInstance` main+0x232DB98, `BaseProcMgr::requestCreateProc` main+0x10409D4, `createProc` main+0x10409DC
+  - Fields: `ActorCreator::mBlockSpawns` +0x59; `Actor::mCreator` +0x7B0
+- Status: 🔍 found by reading the code, not yet called
+- How found: static analysis of Lee's own 1.0.0 `main` (build ID 2094F152836683A3632C6153FD84AB80). The spawn key strings `"@P"`, `"@R"`, `"@M"` are nearly all passed to one function, `Buffer::add`, whose 0xC0-byte limit and key/type/payload writes match the decomp. The calls that follow lead to `requestCreateActor` (118 callers) and `createActor` (93 callers), whose call order, arguments and +0x59 check match `actActorCreator.cpp`. `"ArmorExtra"`, `"@S"` and `"=AT"` confirm the neighbours.
+- Verified by: pending. First in-game use should be one spawn near Link.
+- Notes: argument order in `requestCreateActor` is `(this, name, heap, handle, params, map_object, task_lane_id)`.
+
+## 2026-12-20: 1.0.0 player offsets confirmed in the code
+- Value (1.0.0): `PlayerInfo::mPlayerPos` +0x88; `Actor::mMtx` +0x398
+- Status: 🔍 confirmed statically; the in-game check of the reader is still pending
+- How found: the function that logs `"getPlayerPos"` (main+0x7AF038) returns `this + 0x88`. The function that applies spawn parameters to a new actor (main+0x105E558) starts by copying 0x30 bytes from `actor + 0x398`, the same matrix the scan found.
+- Notes: so `+0x88` is right on 1.0.0 after all, although the scan reported no copy there.
+
 ## 2026-12-09: 1.0.0 player pointer found by the in-game scan
 - Value (1.0.0): `PlayerInfo::sInstance` main+0x22B2C10; `PlayerInfo::mPlayerActor` +0x60; `Actor::mMtx` +0x398 (same field offsets as 1.6.0).
 - Status: 🔍 found by scan, in `game_offsets.hpp`; awaiting the reader's in-game check

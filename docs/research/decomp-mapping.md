@@ -81,7 +81,7 @@ That's a change to the plan in [decision 0004](../decisions/0004-network-thread-
 5. Go to the title screen and back, and through a shrine load. Note whether `+0x60` becomes 0 or keeps pointing at freed memory.
 6. Log the results in [offsets-log.md](offsets-log.md) (✅ or ❌, how verified).
 
-## Milestone 3: spawning stand-in actors (1.5.0 only so far)
+## Milestone 3: spawning stand-in actors
 | Function | 1.5.0 | Notes |
 |---|---|---|
 | `ActorCreator::requestCreateActor(name, heap, handle, params, map_object, lane)` | `main+0x11DC7A4` | async spawn by actor name (e.g. an NPC or `GameRomPlayer` clone); returns false if spawns are blocked |
@@ -90,7 +90,7 @@ That's a change to the plan in [decision 0004](../decisions/0004-network-thread-
 | `ActorCreator::eraseActor(actor)` | `main+0x11DD57C` | |
 | `InstParamPack::Buffer::add(...)` | `main+0xDCA2D4` | spawn parameters by key: `@P` position, `@R` rotation, `@M` matrix, `@S` scale |
 
-None of these have known 1.6.0 addresses yet. M3 also needs a way to *move* a spawned actor every frame (most likely by writing its `mMtx`, or via `Actor::setProperties`, found in `actActor.h`). That's for later.
+**1.0.0 addresses** (our target) were found on 2026-12-20; see the [offsets log](offsets-log.md). 1.6.0 is still unknown. M3 also needs a way to *move* a spawned actor every frame (most likely by writing its `mMtx`, or via `Actor::setProperties`, found in `actActor.h`). That's for later.
 
 ## Finding a decomp function in 1.6.0
 We don't have the 1.5.0 binary to diff against, so use features of the code that survive between versions:
