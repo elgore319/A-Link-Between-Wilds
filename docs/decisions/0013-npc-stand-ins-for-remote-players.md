@@ -1,7 +1,7 @@
 # 0013. Show other players as a spawned NPC moved through its character controller
 
 - **Date:** 2026-12-21
-- **Status:** Accepted (spawning and moving tested in-game; following a remote player under test)
+- **Status:** Superseded by [0014](0014-other-players-are-link.md): players are shown as Link, not an NPC. The spawning, moving, removing and AS findings below still hold.
 
 ## Context
 Milestone 3 draws other players. The game has no second Link to borrow, so each remote player needs some actor in our world that we create, keep, and move to their smoothed pose (decision 0012) every frame.

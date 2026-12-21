@@ -17,6 +17,14 @@ Entry template:
 
 ---
 
+## 2026-12-21: a second Link (Dm_AlbwLink) on 1.0.0
+- Value (1.0.0): no new code offsets. Data facts:
+  - Only `GameROMPlayer` and `PauseMenuPlayer` use Link's resources; `GameROMPlayer`'s pack is inside `Pack/TitleBG.pack`.
+  - A new actor pack needs `ResourceSizeTable` entries (it and the files in it); without them `requestCreateActor` succeeds but the handle never becomes ready.
+  - Link's model has (at least) two body AS slots: slot 0 poses legs and root, slot 1 the body from the spine up. An empty slot 1 leaves the upper body in its bind pose.
+- Status: ✅ verified in-game 2026-12-21 ([report](../test-reports/2026-12-21_134319-m1.md)).
+- How found: the RomFS read straight from the .nsp (`tools/nsp_romfs.py`); the actor recipe follows other co-op mods (decision 0014).
+
 ## 2026-12-21: animations (AS) on 1.0.0
 - Value (1.0.0):
   - `Actor::mASList` +0x560
