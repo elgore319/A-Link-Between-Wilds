@@ -6,9 +6,8 @@
 
 namespace albw::game {
 
-    namespace {
-        /* True if [addr, addr + size) is mapped and readable in our process. */
-        bool IsReadable(uintptr_t addr, size_t size) {
+    /* True if [addr, addr + size) is mapped and readable in our process. */
+    bool IsReadable(uintptr_t addr, size_t size) {
             if (addr == 0 || addr + size < addr)
                 return false;
             uintptr_t cur = addr;
@@ -27,8 +26,9 @@ namespace albw::game {
                 cur = region_end;
             }
             return true;
-        }
+    }
 
+    namespace {
         bool ReadPtr(uintptr_t addr, uintptr_t& out) {
             if ((addr & 7) != 0 || !IsReadable(addr, sizeof(uintptr_t)))
                 return false;

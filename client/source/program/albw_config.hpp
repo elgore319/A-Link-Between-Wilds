@@ -49,10 +49,18 @@ namespace albw::config {
        (game/frame_probe.hpp). Needed for milestone 3, to spawn and move the
        other players' stand-ins from the game's own thread. 1.0.0 only. */
     constexpr bool RunFrameProbe = true;
-    /* Test build only: spawn one SpawnTestActor 3 units in front of Link,
-       once, about 20 s after he appears, to try the spawn recipe. */
-    constexpr bool TrySpawnTest = true;
-    constexpr const char SpawnTestActor[] = "Item_Fruit_A";
+    /* Test build only: spawn each of FollowTestActors in a row in front of
+       Link, about 20 s after he appears, and keep moving them with him by
+       writing their transform every frame. Logs how much the game moves each
+       one between frames, to pick an actor that can stand in for a player.
+       (Run 2026-12-20: a single Item_Fruit_A spawned beside Link.) */
+    constexpr bool RunFollowTest = true;
+    constexpr const char* const FollowTestActors[] = {
+        "Item_Fruit_A",        /* apple: physics item, known to spawn */
+        "Npc_Road_001",        /* travelling Hylian NPC */
+        "Npc_TripMaster_00",   /* Beedle */
+        "Animal_Kokko_B",      /* cucco */
+    };
 
     /* While game offsets aren't filled in yet (see game_offsets.hpp), send a fake
        player walking in a circle so the network path can be tested end to end. */

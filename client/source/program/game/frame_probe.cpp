@@ -1,9 +1,9 @@
 #include "frame_probe.hpp"
 
 #include "lib.hpp"
-#include "lib/util/modules.hpp"
 #include "program/albw_config.hpp"
 #include "program/loggers.hpp"
+#include "program/game/actor_spawn.hpp"
 #include "program/game/game_offsets.hpp"
 #include "program/game/player_reader.hpp"
 #include "program/game/symbols.hpp"
@@ -24,44 +24,46 @@ namespace albw::game {
         GetCurrentThreadFn s_get_thread = nullptr;
         GetThreadNameFn s_get_name = nullptr;
 
-        /* ---- one-shot spawn test ------------------------------------------- */
-        enum class SpawnState : int { Waiting, Requested, Refused, Blocked, NoCreator, Woken, Failed };
-        std::atomic<int> s_spawn_state{static_cast<int>(SpawnState::Waiting)};
+        /* ---- follow test ----------------------------------------------------
+         * Spawns each of config::FollowTestActors in a row in front of Link and,
+         * every frame, writes its Actor::mMtx so it keeps that spot as Link
+         * moves. Before each write it reads the matrix back: if the game moved
+         * the actor since our last write (physics, AI), that shows as drift.
+         * The point is to find a stand-in actor we can move by writing mMtx. */
+        constexpr int SlotCount = sizeof(config::FollowTestActors) / sizeof(config::FollowTestActors[0]);
+        struct Slot {
+            ActorSpawn spawn;
+            float last[3] = {};
+            bool have_last = false;
+            /* drift since the last status line */
+            float drift_max = 0, drift_sum = 0;
+            u32 drift_n = 0, write_fail = 0;
+        };
+        Slot s_slots[SlotCount];
         u32 s_player_frames = 0;
-        float s_spawn_pos[3] = {};
-        alignas(16) u8 s_handle[0x10] = {};   /* BaseProcHandle: unit*, failed flag at +8 */
-        uintptr_t s_proc = 0;
-        u32 s_wait_frames = 0;
 
-        /* After the request: wait for the unit to be ready, then wake the actor. */
-        void FinishSpawn() {
-            using namespace offsets;
-            auto fn = [](uintptr_t off) { return exl::util::modules::GetTargetOffset(off); };
-            if (s_handle[8] != 0) {
-                s_spawn_state = static_cast<int>(SpawnState::Failed);
-                return;
-            }
-            if (!reinterpret_cast<bool (*)(void*)>(fn(BaseProcHandleIsProcReady))(s_handle)) {
-                ++s_wait_frames;
-                return;
-            }
-            s_proc = reinterpret_cast<uintptr_t (*)(void*)>(fn(BaseProcHandleGetProc))(s_handle);
-            reinterpret_cast<void (*)(void*)>(fn(BaseProcHandleReleaseAndWakeProc))(s_handle);
-            s_spawn_state = static_cast<int>(SpawnState::Woken);
+        /* Spot for slot i: a row 5 units ahead of Link, 2.5 apart, facing his way. */
+        void SlotTarget(int i, const PlayerSample& me, float out[3]) {
+            const float side = (static_cast<float>(i) - (SlotCount - 1) * 0.5f) * 2.5f;
+            const float ahead = 5.0f;
+            const float s = std::sin(me.yaw), c = std::cos(me.yaw);
+            /* forward (s, 0, c), right (c, 0, -s) */
+            out[0] = me.pos[0] + s * ahead + c * side;
+            out[1] = me.pos[1];
+            out[2] = me.pos[2] + c * ahead - s * side;
         }
 
-        template<typename T> T At(uintptr_t main_offset) {
-            return *reinterpret_cast<T*>(exl::util::modules::GetTargetOffset(main_offset));
-        }
-
-        void TrySpawn() {
-            using namespace offsets;
-            PlayerSample me;
+        bool LinkInWorld(PlayerSample& me) {
             /* On the title screen the chain points at a placeholder while
                PlayerInfo::mPlayerPos is still zero (run 2026-12-20). */
             float info_pos[3];
-            if (!ReadPlayer(me) || !ReadPlayerInfoPos(info_pos) ||
-                (info_pos[0] == 0.0f && info_pos[1] == 0.0f && info_pos[2] == 0.0f)) {
+            return ReadPlayer(me) && ReadPlayerInfoPos(info_pos) &&
+                   !(info_pos[0] == 0.0f && info_pos[1] == 0.0f && info_pos[2] == 0.0f);
+        }
+
+        void StepFollowTest() {
+            PlayerSample me;
+            if (!LinkInWorld(me)) {
                 s_player_frames = 0;
                 return;
             }
@@ -69,41 +71,48 @@ namespace albw::game {
             if (++s_player_frames < 600)
                 return;
 
-            const uintptr_t creator = At<uintptr_t>(ActorCreatorInstance);
-            if (creator == 0) {
-                s_spawn_state = static_cast<int>(SpawnState::NoCreator);
-                return;
+            bool requested_this_frame = false;
+            for (int i = 0; i < SlotCount; i++) {
+                Slot& slot = s_slots[i];
+                float target[3];
+                SlotTarget(i, me, target);
+                switch (slot.spawn.state()) {
+                    case ActorSpawn::State::Idle:
+                        /* One request per frame, like the game's own spawners. */
+                        if (!requested_this_frame) {
+                            requested_this_frame = true;
+                            target[1] += 1.0f;
+                            slot.spawn.Request(config::FollowTestActors[i], target);
+                        }
+                        break;
+                    case ActorSpawn::State::Requested:
+                        slot.spawn.Poll();
+                        break;
+                    case ActorSpawn::State::Ready: {
+                        float now[3];
+                        if (!ReadActorTransform(slot.spawn.actor(), now, nullptr)) {
+                            slot.write_fail++;
+                            break;
+                        }
+                        if (slot.have_last) {
+                            const float dx = now[0] - slot.last[0], dy = now[1] - slot.last[1], dz = now[2] - slot.last[2];
+                            const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+                            slot.drift_sum += d;
+                            slot.drift_n++;
+                            if (d > slot.drift_max) slot.drift_max = d;
+                        }
+                        if (WriteActorTransform(slot.spawn.actor(), target, me.yaw)) {
+                            __builtin_memcpy(slot.last, target, sizeof(target));
+                            slot.have_last = true;
+                        } else {
+                            slot.write_fail++;
+                        }
+                        break;
+                    }
+                    default:
+                        break;
+                }
             }
-            if (*reinterpret_cast<const u8*>(creator + ActorCreatorBlockSpawns) != 0) {
-                s_spawn_state = static_cast<int>(SpawnState::Blocked);
-                return;
-            }
-
-            /* 3 units in front of Link, 1 up: forward is (sin yaw, 0, cos yaw). */
-            s_spawn_pos[0] = me.pos[0] + 3.0f * std::sin(me.yaw);
-            s_spawn_pos[1] = me.pos[1] + 1.0f;
-            s_spawn_pos[2] = me.pos[2] + 3.0f * std::cos(me.yaw);
-
-            /* InstParamPack, laid out as the game's own Epona spawn (main+0xA8C10). */
-            alignas(16) u8 pack[0xE0] = {};
-            const uintptr_t pack_vt = At<uintptr_t>(InstParamPackVtableGot) + 0x10;
-            __builtin_memcpy(pack, &pack_vt, sizeof(pack_vt));
-            u8* buffer = pack + 0x10;
-            reinterpret_cast<void (*)(void*)>(exl::util::modules::GetTargetOffset(InstParamPackBufferClear))(buffer);
-
-            struct SafeString { uintptr_t vtable; const char* str; };
-            SafeString key{At<uintptr_t>(SafeStringVtableGot) + 0x10, "@P"};
-            reinterpret_cast<void (*)(void*, const void*, const SafeString&, s32, s32)>(
-                exl::util::modules::GetTargetOffset(InstParamPackBufferAdd))(buffer, s_spawn_pos, key, 12, 4);
-
-            /* heap: *(*[GOT] + 0x28), as the Epona spawn does */
-            const uintptr_t heap_owner = *reinterpret_cast<uintptr_t*>(At<uintptr_t>(SpawnHeapOwnerGot));
-            void* heap = *reinterpret_cast<void**>(heap_owner + 0x28);
-
-            using RequestFn = bool (*)(uintptr_t, const char*, void*, void*, void*, void*, s32);
-            const bool ok = reinterpret_cast<RequestFn>(exl::util::modules::GetTargetOffset(ActorCreatorRequestCreateActor))(
-                creator, config::SpawnTestActor, heap, s_handle, pack, nullptr, 2);
-            s_spawn_state = static_cast<int>(ok ? SpawnState::Requested : SpawnState::Refused);
         }
     }
 
@@ -112,13 +121,8 @@ namespace albw::game {
             s_calls.fetch_add(1, std::memory_order_relaxed);
             if (s_get_thread && s_get_name && s_thread.load(std::memory_order_relaxed) == nullptr)
                 s_thread = s_get_name(s_get_thread());
-            if constexpr (config::TrySpawnTest) {
-                const int st = s_spawn_state.load(std::memory_order_relaxed);
-                if (st == static_cast<int>(SpawnState::Waiting))
-                    TrySpawn();
-                else if (st == static_cast<int>(SpawnState::Requested))
-                    FinishSpawn();
-            }
+            if constexpr (config::RunFollowTest)
+                StepFollowTest();
         }
     };
 
@@ -143,17 +147,22 @@ namespace albw::game {
         s_last_calls = calls;
         s_last_tick = tick;
 
-        if constexpr (config::TrySpawnTest) {
-            static const char* const names[] = {"waiting for Link", "requested", "refused by the game",
-                                                "blocked (spawns disabled)", "no ActorCreator",
-                                                "woken", "failed"};
-            const int st = s_spawn_state.load();
-            uintptr_t unit;
-            __builtin_memcpy(&unit, s_handle, sizeof(unit));
-            Logging.Log("[albw] spawn test '%s': %s at (%.1f, %.1f, %.1f), handle unit 0x%lx failed %u, "
-                        "actor 0x%lx, waited %u frames",
-                        config::SpawnTestActor, names[st], s_spawn_pos[0], s_spawn_pos[1], s_spawn_pos[2],
-                        unit, static_cast<unsigned>(s_handle[8]), s_proc, s_wait_frames);
+        if constexpr (config::RunFollowTest) {
+            /* Read without locking: these are diagnostics, a torn value is fine. */
+            for (int i = 0; i < SlotCount; i++) {
+                Slot& slot = s_slots[i];
+                float pos[3] = {};
+                const bool have = slot.spawn.actor() && ReadActorTransform(slot.spawn.actor(), pos, nullptr);
+                Logging.Log("[albw] follow test %d '%s': %s, actor 0x%lx at (%.1f, %.1f, %.1f)%s, "
+                            "drift avg %.3f max %.3f over %u frames, %u failed writes",
+                            i, config::FollowTestActors[i], slot.spawn.StateName(), slot.spawn.actor(),
+                            pos[0], pos[1], pos[2], have ? "" : " (unreadable)",
+                            slot.drift_n ? slot.drift_sum / slot.drift_n : 0.0f, slot.drift_max,
+                            slot.drift_n, slot.write_fail);
+                slot.drift_sum = 0;
+                slot.drift_max = 0;
+                slot.drift_n = 0;
+            }
         }
     }
 }

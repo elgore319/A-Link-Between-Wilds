@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include "program/game/player_math.hpp"
 
 namespace albw::game {
@@ -16,6 +18,9 @@ namespace albw::game {
      * the sanity checks are there to reject.
      */
     bool ReadPlayer(PlayerSample& out);
+
+    /* True if [addr, addr + size) is mapped and readable (svcQueryMemory). */
+    bool IsReadable(uintptr_t addr, size_t size);
 
     /* For verification logs: PlayerInfo::mPlayerPos, or false if unreadable. */
     bool ReadPlayerInfoPos(float out[3]);
