@@ -52,11 +52,14 @@ namespace albw::config {
     /* Show each other player as a stand-in character that follows their
        smoothed position (game/stand_ins.hpp). Needs RunFrameProbe. */
     constexpr bool ShowRemotePlayers = true;
-    /* The stand-in: a travelling Hylian, chosen in the follow test
-       (2026-12-21) because it moves cleanly when its transform is set. */
-    constexpr const char StandInActor[] = "Npc_Road_001";
-    /* Play the stand-in's own idle / walk / run animations by its speed
-       (horizontal units per frame, smoothed). */
+    /* The stand-in: a second Link (decision 0014). Dm_AlbwLink isn't in the
+       game: tools/link_actor/build_link_actor.py makes it from the player's
+       own game files, as a RomFS mod. Without it, spawning fails and the log
+       says so. */
+    constexpr const char StandInActor[] = "Dm_AlbwLink";
+    /* Play idle / walk / run animations by the stand-in's speed (horizontal
+       units per frame, smoothed). The names are Dm_AlbwLink's own AS list
+       (tools/link_actor/build_link_actor.py CLIPS). */
     constexpr bool AnimateStandIns = true;
     constexpr float StandInWalkSpeed = 0.03f;
     constexpr float StandInRunSpeed = 0.22f;
