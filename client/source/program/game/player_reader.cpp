@@ -61,6 +61,22 @@ namespace albw::game {
         return SampleFromMtx34(mtx, out);
     }
 
+    uintptr_t ReadPlayerActor() {
+        using namespace offsets;
+        uintptr_t info, actor;
+        if (!GetPlayerInfo(info) || !ReadPtr(info + PlayerInfoPlayerActor, actor))
+            return 0;
+        return actor;
+    }
+
+    bool ReadPlayerInWorld(PlayerSample& out) {
+        /* On the title screen the chain points at a placeholder while
+           PlayerInfo::mPlayerPos is still zero (run 2026-12-20). */
+        float info_pos[3];
+        return ReadPlayer(out) && ReadPlayerInfoPos(info_pos) &&
+               !(info_pos[0] == 0.0f && info_pos[1] == 0.0f && info_pos[2] == 0.0f);
+    }
+
     bool ReadPlayerInfoPos(float out[3]) {
         using namespace offsets;
         uintptr_t info;

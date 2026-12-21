@@ -18,3 +18,4 @@ Every significant technical choice gets a short record here: what we decided, wh
 | [0010](0010-in-game-player-scan.md) | Find the 1.0.0 player pointer with an in-game scan | Accepted |
 | [0011](0011-look-up-socket-functions-at-runtime.md) | Look up socket functions at runtime instead of importing them | Accepted |
 | [0012](0012-smooth-remote-players.md) | Show remote players 100 ms in the past and blend between states | Accepted |
+| [0013](0013-npc-stand-ins-for-remote-players.md) | Show other players as a spawned NPC moved through its character controller | Accepted |

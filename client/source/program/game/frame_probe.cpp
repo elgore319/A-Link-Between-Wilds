@@ -7,6 +7,7 @@
 #include "program/game/game_offsets.hpp"
 #include "program/game/player_reader.hpp"
 #include "program/game/symbols.hpp"
+#include "program/game/stand_ins.hpp"
 #include <nn/os.hpp>
 #include <atomic>
 #include <cmath>
@@ -53,13 +54,7 @@ namespace albw::game {
             out[2] = me.pos[2] + c * ahead - s * side;
         }
 
-        bool LinkInWorld(PlayerSample& me) {
-            /* On the title screen the chain points at a placeholder while
-               PlayerInfo::mPlayerPos is still zero (run 2026-12-20). */
-            float info_pos[3];
-            return ReadPlayer(me) && ReadPlayerInfoPos(info_pos) &&
-                   !(info_pos[0] == 0.0f && info_pos[1] == 0.0f && info_pos[2] == 0.0f);
-        }
+        bool LinkInWorld(PlayerSample& me) { return ReadPlayerInWorld(me); }
 
         void StepFollowTest() {
             PlayerSample me;
@@ -123,6 +118,8 @@ namespace albw::game {
                 s_thread = s_get_name(s_get_thread());
             if constexpr (config::RunFollowTest)
                 StepFollowTest();
+            if constexpr (config::ShowRemotePlayers)
+                StepStandIns();
         }
     };
 
@@ -146,6 +143,9 @@ namespace albw::game {
         }
         s_last_calls = calls;
         s_last_tick = tick;
+
+        if constexpr (config::ShowRemotePlayers)
+            LogStandIns();
 
         if constexpr (config::RunFollowTest) {
             /* Read without locking: these are diagnostics, a torn value is fine. */

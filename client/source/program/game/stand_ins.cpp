@@ -1,0 +1,146 @@
+#include "stand_ins.hpp"
+
+#include "lib.hpp"
+#include "program/albw_config.hpp"
+#include "program/loggers.hpp"
+#include "program/game/actor_spawn.hpp"
+#include "program/game/player_reader.hpp"
+#include "program/net/client.hpp"
+#include "albw_protocol.h"
+
+namespace albw::game {
+
+    namespace {
+        /* Frames to wait after Link appears (or the world reloads) before
+           spawning, so the area has finished loading. ~10 s at 30 fps. */
+        constexpr unsigned SettleFrames = 300;
+        /* Don't move a stand-in to a spot this far from Link (game units,
+           about metres): that area may not be loaded around us. */
+        constexpr float MaxDistance = 400.0f;
+        /* After a refused or failed spawn, wait this long before trying again. */
+        constexpr unsigned RetryFrames = 300;
+
+        struct StandIn {
+            ActorSpawn spawn;
+            uintptr_t vtable = 0;    /* the actor's vtable at spawn; checked before each write */
+            unsigned retry_wait = 0;
+            float last[3] = {};
+            bool following = false;  /* written this frame */
+            bool far = false;        /* skipped this frame: too far from Link */
+        };
+
+        StandIn s_stand_ins[ALBW_MAX_PLAYERS];
+        uintptr_t s_player_actor = 0;
+        unsigned s_settle = 0;
+
+        void ForgetAll() {
+            for (StandIn& s : s_stand_ins) {
+                s.spawn.Reset();
+                s.vtable = 0;
+                s.retry_wait = 0;
+                s.following = false;
+            }
+        }
+
+        /* The actor is still ours if its memory is readable and still has the
+           vtable it had at spawn. Not proof (freed memory can keep it), but
+           world reloads, the usual way actors die, are caught before this. */
+        bool StillAlive(const StandIn& s) {
+            const uintptr_t a = s.spawn.actor();
+            if (a == 0 || !IsReadable(a, 0x400))
+                return false;
+            uintptr_t vt;
+            __builtin_memcpy(&vt, reinterpret_cast<const void*>(a), sizeof(vt));
+            return vt == s.vtable;
+        }
+    }
+
+    void StepStandIns() {
+        PlayerSample me;
+        const uintptr_t player_actor = ReadPlayerActor();
+        if (!ReadPlayerInWorld(me) || player_actor != s_player_actor) {
+            /* Title screen, loading, or a new world: every actor is gone. */
+            if (player_actor != s_player_actor)
+                ForgetAll();
+            s_player_actor = player_actor;
+            s_settle = 0;
+            return;
+        }
+        if (s_settle < SettleFrames) {
+            s_settle++;
+            return;
+        }
+
+        auto& client = net::GetClient();
+        const int my_id = client.GetMyId();
+        bool requested_this_frame = false;
+
+        for (int id = 0; id < ALBW_MAX_PLAYERS; id++) {
+            StandIn& s = s_stand_ins[id];
+            s.following = false;
+            s.far = false;
+            if (id == my_id)
+                continue;
+            net::RemotePose pose;
+            const bool have_pose = client.GetRemotePose(id, pose);
+
+            switch (s.spawn.state()) {
+                case ActorSpawn::State::Idle: {
+                    if (!have_pose || requested_this_frame)
+                        break;
+                    const float dx = pose.pos[0] - me.pos[0], dz = pose.pos[2] - me.pos[2];
+                    if (dx * dx + dz * dz > MaxDistance * MaxDistance)
+                        break;   /* spawn once they're near enough to be loaded */
+                    requested_this_frame = true;
+                    float at[3] = {pose.pos[0], pose.pos[1] + 0.5f, pose.pos[2]};
+                    s.spawn.Request(config::StandInActor, at);
+                    break;
+                }
+                case ActorSpawn::State::Requested:
+                    if (s.spawn.Poll()) {
+                        __builtin_memcpy(&s.vtable, reinterpret_cast<const void*>(s.spawn.actor()), sizeof(s.vtable));
+                        Logging.Log("[albw] stand-in for player %d spawned (actor 0x%lx)", id, s.spawn.actor());
+                    }
+                    break;
+                case ActorSpawn::State::Ready: {
+                    if (!StillAlive(s)) {
+                        Logging.Log("[albw] stand-in for player %d is gone, will respawn", id);
+                        s.spawn.Reset();
+                        break;
+                    }
+                    if (!have_pose)
+                        break;   /* they left: it stays where it was */
+                    const float dx = pose.pos[0] - me.pos[0], dz = pose.pos[2] - me.pos[2];
+                    if (dx * dx + dz * dz > MaxDistance * MaxDistance) {
+                        s.far = true;
+                        break;
+                    }
+                    if (WriteActorTransform(s.spawn.actor(), pose.pos, pose.yaw)) {
+                        __builtin_memcpy(s.last, pose.pos, sizeof(s.last));
+                        s.following = true;
+                    }
+                    break;
+                }
+                default:
+                    /* Refused / Blocked / NoCreator / Failed: try again later. */
+                    if (++s.retry_wait >= RetryFrames) {
+                        s.retry_wait = 0;
+                        s.spawn.Reset();
+                    }
+                    break;
+            }
+        }
+    }
+
+    void LogStandIns() {
+        const int my_id = net::GetClient().GetMyId();
+        for (int id = 0; id < ALBW_MAX_PLAYERS; id++) {
+            const StandIn& s = s_stand_ins[id];
+            if (id == my_id || s.spawn.state() == ActorSpawn::State::Idle)
+                continue;
+            Logging.Log("[albw] stand-in for player %d: %s, actor 0x%lx, last at (%.1f, %.1f, %.1f)%s",
+                        id, s.spawn.StateName(), s.spawn.actor(), s.last[0], s.last[1], s.last[2],
+                        s.far ? ", too far to move" : (s.following ? "" : ", not moving"));
+        }
+    }
+}

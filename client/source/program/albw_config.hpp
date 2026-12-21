@@ -49,12 +49,19 @@ namespace albw::config {
        (game/frame_probe.hpp). Needed for milestone 3, to spawn and move the
        other players' stand-ins from the game's own thread. 1.0.0 only. */
     constexpr bool RunFrameProbe = true;
+    /* Show each other player as a stand-in character that follows their
+       smoothed position (game/stand_ins.hpp). Needs RunFrameProbe. */
+    constexpr bool ShowRemotePlayers = true;
+    /* The stand-in: a travelling Hylian, chosen in the follow test
+       (2026-12-21) because it moves cleanly when its transform is set. */
+    constexpr const char StandInActor[] = "Npc_Road_001";
+
     /* Test build only: spawn each of FollowTestActors in a row in front of
        Link, about 20 s after he appears, and keep moving them with him by
        writing their transform every frame. Logs how much the game moves each
        one between frames, to pick an actor that can stand in for a player.
        (Run 2026-12-20: a single Item_Fruit_A spawned beside Link.) */
-    constexpr bool RunFollowTest = true;
+    constexpr bool RunFollowTest = false;
     constexpr const char* const FollowTestActors[] = {
         "Item_Fruit_A",        /* apple: physics item, known to spawn */
         "Npc_Road_001",        /* travelling Hylian NPC */
