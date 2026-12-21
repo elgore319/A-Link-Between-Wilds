@@ -113,8 +113,16 @@ namespace albw::game {
         };
         __builtin_memcpy(reinterpret_cast<void*>(m), mtx, sizeof(mtx));
 
-        /* The game rewrites mMtx from the main rigid body each frame, so move
-           the body too. */
+        /* The game rewrites mMtx from physics each frame, so move that too:
+           the character controller if there is one (NPCs, animals)... */
+        const uintptr_t cc = reinterpret_cast<uintptr_t (*)(uintptr_t)>(
+            exl::util::modules::GetTargetOffset(offsets::ActorGetCharacterController))(actor);
+        if (cc != 0) {
+            reinterpret_cast<void (*)(uintptr_t, const float*)>(
+                exl::util::modules::GetTargetOffset(offsets::CharacterControllerSetTransform))(cc, mtx);
+            return true;
+        }
+        /* ...otherwise the main rigid body (items, objects). */
         const uintptr_t body_slot = actor + offsets::ActorMainBody;
         if (!IsReadable(body_slot, sizeof(uintptr_t)))
             return false;

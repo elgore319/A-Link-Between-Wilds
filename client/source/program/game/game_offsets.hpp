@@ -74,6 +74,15 @@ namespace albw::game::offsets {
        floats for NaN, then calls MotionAccessor (RigidBody +0xB8) vtable slot 2. */
     constexpr uintptr_t ActorMainBody = 0x190;
     constexpr uintptr_t RigidBodySetTransform = 0xE10248;
+    /* NPCs, animals and enemies are moved by a phys::CharacterController
+       instead (follow test 2: moving their main body did nothing).
+       Actor::getCharacterController: [actor+0x578 (mPhysics)] +0x80, or null.
+       CharacterController::setTransform(this, const Matrix34f&): moves its
+       body (+0x8, or +0x298 when fixed) via RigidBody::setTransform; found as
+       the caller of it right after CharacterController::setPosition
+       (main+0xDE1260), with 30 callers that all get the controller first. */
+    constexpr uintptr_t ActorGetCharacterController = 0x1059788;
+    constexpr uintptr_t CharacterControllerSetTransform = 0xDE12F4;
 
     /* Plumbing for the spawn recipe, from the game's own Epona spawn (main+0xA8C10..0xA8C94). */
     /* GOT slot holding InstParamPack's vtable symbol (the vtable pointer is that + 0x10). */
