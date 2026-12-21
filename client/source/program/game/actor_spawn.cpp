@@ -112,6 +112,18 @@ namespace albw::game {
             -s, 0, c, pos[2],
         };
         __builtin_memcpy(reinterpret_cast<void*>(m), mtx, sizeof(mtx));
+
+        /* The game rewrites mMtx from the main rigid body each frame, so move
+           the body too. */
+        const uintptr_t body_slot = actor + offsets::ActorMainBody;
+        if (!IsReadable(body_slot, sizeof(uintptr_t)))
+            return false;
+        uintptr_t body;
+        __builtin_memcpy(&body, reinterpret_cast<const void*>(body_slot), sizeof(body));
+        if (body == 0 || (body & 7) != 0 || !IsReadable(body, 0xC0))
+            return true;   /* no physics body: mMtx is all there is */
+        reinterpret_cast<void (*)(uintptr_t, const float*, bool)>(
+            exl::util::modules::GetTargetOffset(offsets::RigidBodySetTransform))(body, mtx, true);
         return true;
     }
 }

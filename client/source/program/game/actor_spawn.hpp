@@ -38,5 +38,6 @@ namespace albw::game {
     /* Actor::mMtx access, checked against the memory map. Yaw as in
        PlayerSample: forward is (sin yaw, 0, cos yaw). */
     bool ReadActorTransform(uintptr_t actor, float pos[3], float* yaw);
+    /* Writes mMtx and, if the actor has one, moves its main rigid body. */
     bool WriteActorTransform(uintptr_t actor, const float pos[3], float yaw);
 }

@@ -67,6 +67,14 @@ namespace albw::game::offsets {
     constexpr uintptr_t BaseProcHandleGetProc = 0x103DB10;
     constexpr uintptr_t BaseProcHandleReleaseAndWakeProc = 0x103DBE8;
 
+    /* Moving an actor. Its Actor::mMtx is rewritten from its main rigid body
+       every frame (follow test 2026-12-21: writes to mMtx alone are undone),
+       so move the body: Actor::mMainBody, then phys::RigidBody::setTransform
+       (this, const Matrix34f&, bool propagate). setTransform checks the 12
+       floats for NaN, then calls MotionAccessor (RigidBody +0xB8) vtable slot 2. */
+    constexpr uintptr_t ActorMainBody = 0x190;
+    constexpr uintptr_t RigidBodySetTransform = 0xE10248;
+
     /* Plumbing for the spawn recipe, from the game's own Epona spawn (main+0xA8C10..0xA8C94). */
     /* GOT slot holding InstParamPack's vtable symbol (the vtable pointer is that + 0x10). */
     constexpr uintptr_t InstParamPackVtableGot = 0x22645B8;
