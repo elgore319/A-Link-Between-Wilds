@@ -17,6 +17,15 @@ Entry template:
 
 ---
 
+## 2026-12-21: animations (AS) on 1.0.0
+- Value (1.0.0):
+  - `Actor::mASList` +0x560
+  - `ASList::setASByName(this, const SafeString& name, int slot, int index, bool, float, float)` main+0xFD8FC8 (211 callers)
+  - get the current AS name: main+0xFDA4D4 `(ASList*, int slot, int index) -> SafeString*`
+- Status: ✅ verified in-game 2026-12-21 ([report](../test-reports/2026-12-21_004627-m1.md)): `Walk` and `Run` play on the travelling Hylian.
+- How found: the AS names `"Wait"` and `"Walk"` in the code are mostly passed to two functions. main+0x1044484 is the AI actions' helper: it loads `[[action+8]+0x560]` (the actor's AS list), gets the current name with main+0xFDA4D4, and calls main+0xFD8FC8 only if the name differs. main+0xFD8FC8 itself walks the AS list's slots (+0xB8 count, +0xC0 array of 0x50-byte entries), looks the name up and applies it, matching the decomp's `ASList::setASByName` (208 bytes in 1.5.0, 220 here). Most callers pass slot 0, index 0, `true`, -1.0, -1.0.
+- Notes: setting the AS that's already playing would restart it, so check first, as the game does.
+
 ## 2026-12-21: moving actors on 1.0.0
 - Value (1.0.0):
   - `phys::RigidBody::setTransform(this, const Matrix34f&, bool propagate)` main+0xE10248 (176 callers); `RigidBody::setPosition` main+0xE10360. Both NaN-check their input, then call `MotionAccessor` (RigidBody +0xB8) vtable slot 2 / 3.

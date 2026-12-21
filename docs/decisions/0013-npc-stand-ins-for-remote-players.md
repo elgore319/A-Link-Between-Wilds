@@ -15,10 +15,12 @@ What the 1.0.0 tests showed (offsets log, 2026-12-20 and 2026-12-21):
 ## Decision
 - Each other player gets one **`Npc_Road_001`** (a travelling Hylian) as a stand-in, spawned when they're within 400 units of us and moved to their smoothed pose every frame from the frame hook (`game/stand_ins.cpp`).
 - Moving goes through `WriteActorTransform` (`game/actor_spawn.cpp`): set `mMtx`, then the character controller if the actor has one, else its main rigid body.
+- The stand-in plays its own `Wait`, `Walk` or `Run` animation (`ASList::setASByName`), picked by its player's smoothed speed, and only set when it changes.
 - When the world reloads (the player actor's address changes, e.g. a loading screen), all stand-ins are forgotten and spawned again, since the game has destroyed them.
 - A stand-in is deleted (`BaseProc::deleteLater`) when its player leaves or goes more than 600 units away, and spawned again when they come back within 400.
 
 ## Consequences
 - Other players look like a Hylian traveller, not Link, until a Link-like model is found (M4).
-- The NPC's own AI still runs. It may turn, talk or react; we overwrite its position and facing every frame. If that fights visibly, switching its AI off is the next step.
+- The NPC's own AI still runs. It may turn, talk or react; we overwrite its position, facing and animation every frame. If that fights visibly, switching its AI off is the next step.
+- Link's own actions (climbing, gliding, swimming, attacking) aren't shown: the stand-in only idles, walks or runs.
 - An actor freed for any reason other than a world reload could be written after it's gone. The vtable check catches most of that, not all.
