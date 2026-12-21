@@ -30,6 +30,9 @@ namespace albw::game {
             float last[3] = {};
             bool following = false;  /* written this frame */
             bool far = false;        /* skipped this frame: too far from Link */
+            bool has_last = false;   /* `last` holds a position we wrote */
+            float speed = 0;         /* smoothed horizontal speed, units per frame */
+            const char* anim = "";   /* the animation we last asked for */
         };
 
         StandIn s_stand_ins[ALBW_MAX_PLAYERS];
@@ -39,6 +42,8 @@ namespace albw::game {
         void ForgetAll() {
             for (StandIn& s : s_stand_ins) {
                 s.spawn.Reset();
+                s.speed = 0;
+                s.has_last = false;
                 s.vtable = 0;
                 s.retry_wait = 0;
                 s.following = false;
@@ -102,13 +107,19 @@ namespace albw::game {
                 case ActorSpawn::State::Requested:
                     if (s.spawn.Poll()) {
                         __builtin_memcpy(&s.vtable, reinterpret_cast<const void*>(s.spawn.actor()), sizeof(s.vtable));
-                        Logging.Log("[albw] stand-in for player %d spawned (actor 0x%lx)", id, s.spawn.actor());
+                        {
+                            const char* as = GetActorAS(s.spawn.actor());
+                            Logging.Log("[albw] stand-in for player %d spawned (actor 0x%lx), playing '%s'", id,
+                                        s.spawn.actor(), as ? as : "?");
+                        }
                     }
                     break;
                 case ActorSpawn::State::Ready: {
                     if (!StillAlive(s)) {
                         Logging.Log("[albw] stand-in for player %d is gone, will respawn", id);
                         s.spawn.Reset();
+                        s.speed = 0;
+                        s.has_last = false;
                         break;
                     }
                     const float dx = pose.pos[0] - me.pos[0], dz = pose.pos[2] - me.pos[2];
@@ -120,15 +131,31 @@ namespace albw::game {
                                     have_pose ? "far away" : "left");
                         DeleteActor(s.spawn.actor());
                         s.spawn.Reset();
+                        s.speed = 0;
+                        s.has_last = false;
                         break;
                     }
                     if (dx * dx + dz * dz > MaxDistance * MaxDistance) {
                         s.far = true;
                         break;
                     }
+                    if (s.has_last) {
+                        const float mx = pose.pos[0] - s.last[0], mz = pose.pos[2] - s.last[2];
+                        const float step = __builtin_sqrtf(mx * mx + mz * mz);
+                        s.speed += (step - s.speed) * 0.2f;   /* ~5 frame smoothing */
+                    }
                     if (WriteActorTransform(s.spawn.actor(), pose.pos, pose.yaw)) {
                         __builtin_memcpy(s.last, pose.pos, sizeof(s.last));
+                        s.has_last = true;
                         s.following = true;
+                    }
+                    if constexpr (config::AnimateStandIns) {
+                        /* Speeds per frame at ~30 fps: Link walks ~0.1-0.15, runs ~0.25. */
+                        const char* want = s.speed < config::StandInWalkSpeed ? config::StandInIdleAS
+                                         : s.speed < config::StandInRunSpeed  ? config::StandInWalkAS
+                                                                              : config::StandInRunAS;
+                        SetActorAS(s.spawn.actor(), want);
+                        s.anim = want;
                     }
                     break;
                 }
@@ -149,8 +176,11 @@ namespace albw::game {
             const StandIn& s = s_stand_ins[id];
             if (id == my_id || s.spawn.state() == ActorSpawn::State::Idle)
                 continue;
-            Logging.Log("[albw] stand-in for player %d: %s, actor 0x%lx, last at (%.1f, %.1f, %.1f)%s",
+            const char* playing = s.spawn.state() == ActorSpawn::State::Ready ? GetActorAS(s.spawn.actor()) : nullptr;
+            Logging.Log("[albw] stand-in for player %d: %s, actor 0x%lx, last at (%.1f, %.1f, %.1f), "
+                        "speed %.3f/frame, asked '%s', playing '%s'%s",
                         id, s.spawn.StateName(), s.spawn.actor(), s.last[0], s.last[1], s.last[2],
+                        s.speed, s.anim, playing ? playing : "?",
                         s.far ? ", too far to move" : (s.following ? "" : ", not moving"));
         }
     }

@@ -42,4 +42,10 @@ namespace albw::game {
     bool WriteActorTransform(uintptr_t actor, const float pos[3], float yaw);
     /* Asks the game to delete the actor (BaseProc::deleteLater). Main thread only. */
     bool DeleteActor(uintptr_t actor);
+
+    /* The animation (AS) playing on slot 0, or nullptr. */
+    const char* GetActorAS(uintptr_t actor);
+    /* Plays `name` on slot 0 unless it's already playing. Main thread only.
+       False if the actor has no AS list (an unknown name is ignored by the game). */
+    bool SetActorAS(uintptr_t actor, const char* name);
 }

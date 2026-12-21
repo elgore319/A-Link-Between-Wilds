@@ -108,6 +108,41 @@ namespace albw::game {
             exl::util::modules::GetTargetOffset(offsets::BaseProcDeleteLater))(actor, 0);
     }
 
+    namespace {
+        uintptr_t ASListOf(uintptr_t actor) {
+            uintptr_t list = 0;
+            if (actor == 0 || !IsReadable(actor + offsets::ActorASList, 8))
+                return 0;
+            __builtin_memcpy(&list, reinterpret_cast<const void*>(actor + offsets::ActorASList), 8);
+            return list != 0 && IsReadable(list, 0xC8) ? list : 0;
+        }
+    }
+
+    const char* GetActorAS(uintptr_t actor) {
+        const uintptr_t list = ASListOf(actor);
+        if (list == 0)
+            return nullptr;
+        const auto* name = reinterpret_cast<const SafeString*>(
+            reinterpret_cast<uintptr_t (*)(uintptr_t, int, int)>(Main(offsets::ASListGetASName))(list, 0, 0));
+        if (name == nullptr || !IsReadable(reinterpret_cast<uintptr_t>(name), sizeof(SafeString)) ||
+            name->str == nullptr || !IsReadable(reinterpret_cast<uintptr_t>(name->str), 1))
+            return nullptr;
+        return name->str;
+    }
+
+    bool SetActorAS(uintptr_t actor, const char* name) {
+        const uintptr_t list = ASListOf(actor);
+        if (list == 0)
+            return false;
+        const char* now = GetActorAS(actor);
+        if (now != nullptr && __builtin_strcmp(now, name) == 0)
+            return true;
+        SafeString s{Global<uintptr_t>(offsets::SafeStringVtableGot) + 0x10, name};
+        reinterpret_cast<void (*)(uintptr_t, const SafeString&, int, int, bool, float, float)>(
+            Main(offsets::ASListSetASByName))(list, s, 0, 0, true, -1.0f, -1.0f);
+        return true;
+    }
+
     bool WriteActorTransform(uintptr_t actor, const float pos[3], float yaw) {
         const uintptr_t m = actor + offsets::ActorMtx;
         if (actor == 0 || (m & 3) != 0 || !IsReadable(m, sizeof(float) * 12))

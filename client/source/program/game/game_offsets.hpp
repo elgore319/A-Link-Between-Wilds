@@ -90,6 +90,19 @@ namespace albw::game::offsets {
        setProcFlag, then onDeleteRequested_ at vtable +0x58). 122 callers. */
     constexpr uintptr_t BaseProcDeleteLater = 0x103BC3C;
 
+    /* Animations ("AS"). Actor::mASList at +0x560 (decomp 1.5.0 layout).
+       ASList::setASByName(this, const SafeString& name, int slot, int index,
+       bool, float, float) main+0xFD8FC8 (211 callers): most pass slot 0,
+       index 0, true, -1, -1 with names such as "Wait" and "Walk". It looks the
+       name up (main+0xFD8A40) and applies it (main+0xFD8D64); an unknown name
+       does nothing. The AI actions' own "change AS" helper (main+0x1044484)
+       first gets the slot's current AS name with main+0xFDA4D4
+       (this, slot, index) -> SafeString*, and skips the call if it matches,
+       so setting the same AS again would restart it. */
+    constexpr uintptr_t ActorASList = 0x560;
+    constexpr uintptr_t ASListSetASByName = 0xFD8FC8;
+    constexpr uintptr_t ASListGetASName = 0xFDA4D4;
+
     /* Plumbing for the spawn recipe, from the game's own Epona spawn (main+0xA8C10..0xA8C94). */
     /* GOT slot holding InstParamPack's vtable symbol (the vtable pointer is that + 0x10). */
     constexpr uintptr_t InstParamPackVtableGot = 0x22645B8;

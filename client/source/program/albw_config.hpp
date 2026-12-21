@@ -55,6 +55,14 @@ namespace albw::config {
     /* The stand-in: a travelling Hylian, chosen in the follow test
        (2026-12-21) because it moves cleanly when its transform is set. */
     constexpr const char StandInActor[] = "Npc_Road_001";
+    /* Play the stand-in's own idle / walk / run animations by its speed
+       (horizontal units per frame, smoothed). */
+    constexpr bool AnimateStandIns = true;
+    constexpr float StandInWalkSpeed = 0.03f;
+    constexpr float StandInRunSpeed = 0.22f;
+    constexpr const char StandInIdleAS[] = "Wait";
+    constexpr const char StandInWalkAS[] = "Walk";
+    constexpr const char StandInRunAS[] = "Run";
 
     /* Test build only: spawn each of FollowTestActors in a row in front of
        Link, about 20 s after he appears, and keep moving them with him by
