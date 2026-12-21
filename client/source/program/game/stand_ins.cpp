@@ -17,6 +17,9 @@ namespace albw::game {
         /* Don't move a stand-in to a spot this far from Link (game units,
            about metres): that area may not be loaded around us. */
         constexpr float MaxDistance = 400.0f;
+        /* Remove a stand-in once its player is this far away; it's spawned
+           again when they come back within MaxDistance. */
+        constexpr float RemoveDistance = MaxDistance * 1.5f;
         /* After a refused or failed spawn, wait this long before trying again. */
         constexpr unsigned RetryFrames = 300;
 
@@ -108,9 +111,17 @@ namespace albw::game {
                         s.spawn.Reset();
                         break;
                     }
-                    if (!have_pose)
-                        break;   /* they left: it stays where it was */
                     const float dx = pose.pos[0] - me.pos[0], dz = pose.pos[2] - me.pos[2];
+                    const bool gone = !have_pose ||
+                                      dx * dx + dz * dz > RemoveDistance * RemoveDistance;
+                    if (gone) {
+                        /* They left the session, or went far away. */
+                        Logging.Log("[albw] removing stand-in for player %d (%s)", id,
+                                    have_pose ? "far away" : "left");
+                        DeleteActor(s.spawn.actor());
+                        s.spawn.Reset();
+                        break;
+                    }
                     if (dx * dx + dz * dz > MaxDistance * MaxDistance) {
                         s.far = true;
                         break;

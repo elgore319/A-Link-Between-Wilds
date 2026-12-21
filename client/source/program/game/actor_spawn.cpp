@@ -101,6 +101,13 @@ namespace albw::game {
         return math::IsFinite(pos[0]) && math::IsFinite(pos[1]) && math::IsFinite(pos[2]);
     }
 
+    bool DeleteActor(uintptr_t actor) {
+        if (actor == 0 || !IsReadable(actor, 0x80))
+            return false;
+        return reinterpret_cast<bool (*)(uintptr_t, int)>(
+            exl::util::modules::GetTargetOffset(offsets::BaseProcDeleteLater))(actor, 0);
+    }
+
     bool WriteActorTransform(uintptr_t actor, const float pos[3], float yaw) {
         const uintptr_t m = actor + offsets::ActorMtx;
         if (actor == 0 || (m & 3) != 0 || !IsReadable(m, sizeof(float) * 12))

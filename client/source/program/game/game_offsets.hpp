@@ -83,6 +83,12 @@ namespace albw::game::offsets {
        (main+0xDE1260), with 30 callers that all get the controller first. */
     constexpr uintptr_t ActorGetCharacterController = 0x1059788;
     constexpr uintptr_t CharacterControllerSetTransform = 0xDE12F4;
+    /* BaseProc::deleteLater(this, DeleteReason): asks the game to delete an
+       actor at the next safe point. 1.5.0 0x71011b9da4 shifted by the
+       isProcReady difference lands next to it; matched by shape (state == 3
+       check, two name reads, isHighPriorityThread, lock at mgr+0xB8,
+       setProcFlag, then onDeleteRequested_ at vtable +0x58). 122 callers. */
+    constexpr uintptr_t BaseProcDeleteLater = 0x103BC3C;
 
     /* Plumbing for the spawn recipe, from the game's own Epona spawn (main+0xA8C10..0xA8C94). */
     /* GOT slot holding InstParamPack's vtable symbol (the vtable pointer is that + 0x10). */

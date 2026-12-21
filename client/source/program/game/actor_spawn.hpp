@@ -40,4 +40,6 @@ namespace albw::game {
     bool ReadActorTransform(uintptr_t actor, float pos[3], float* yaw);
     /* Writes mMtx and, if the actor has one, moves its main rigid body. */
     bool WriteActorTransform(uintptr_t actor, const float pos[3], float yaw);
+    /* Asks the game to delete the actor (BaseProc::deleteLater). Main thread only. */
+    bool DeleteActor(uintptr_t actor);
 }
