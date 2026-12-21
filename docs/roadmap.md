@@ -20,9 +20,11 @@ Milestones are tracked as GitHub issues/milestones; this file is the overview. U
 - [x] Find the 1.0.0 actor-spawning functions ([offsets log](research/offsets-log.md))
 - [x] Hook a once-per-frame function on the game's main thread (controller update, ~30 calls/s)
 - [x] Spawn a test actor from the mod (an apple appeared next to Link, 2026-12-20)
-- [ ] Spawn a stand-in actor for each remote player
+- [x] Spawn a stand-in actor for each remote player ([decision 0013](decisions/0013-npc-stand-ins-for-remote-players.md); a travelling Hylian)
 - [x] Smooth remote players' movement from network state ([decision 0012](decisions/0012-smooth-remote-players.md); host-tested)
-- [ ] Drive the stand-in actor from the smoothed state
+- [x] Drive the stand-in actor from the smoothed state (fake player tested 2026-12-21)
+- [ ] Remove a stand-in when its player leaves
+- [ ] Two real players on two machines
 - [ ] Handle area/map changes and loading screens
 
 ## M4: Look right

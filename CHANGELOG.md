@@ -5,6 +5,7 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 ## [Unreleased]
 
 ### Added
+- **Other players are now visible** (M3, decision 0013): each one within 400 units appears as a travelling Hylian (`Npc_Road_001`) that follows their smoothed position and facing. Tested in-game with the fake client ([report](docs/test-reports/2026-12-21_002708-m1.md)). Spawned actors are moved through their character controller or rigid body (`game/actor_spawn.cpp`), since the game copies `Actor::mMtx` back from physics every frame ([follow test](docs/test-reports/2026-12-21_002100-follow.md)).
 - M3 groundwork, tested in-game on 1.0.0: a hook on the game's controller update (main+0xA30964), which runs once per frame on `MainThread`, and a test-only spawn (`TrySpawnTest`) that made an apple appear next to Link ([report](docs/test-reports/2026-12-20_161741-m1.md)).
 
 ### Fixed

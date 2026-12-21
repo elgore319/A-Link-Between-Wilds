@@ -17,6 +17,17 @@ Entry template:
 
 ---
 
+## 2026-12-21: moving actors on 1.0.0
+- Value (1.0.0):
+  - `phys::RigidBody::setTransform(this, const Matrix34f&, bool propagate)` main+0xE10248 (176 callers); `RigidBody::setPosition` main+0xE10360. Both NaN-check their input, then call `MotionAccessor` (RigidBody +0xB8) vtable slot 2 / 3.
+  - `Actor::mMainBody` +0x190
+  - `Actor::getCharacterController` main+0x1059788: `[actor+0x578 (mPhysics)] + 0x80`
+  - `phys::CharacterController::setTransform(this, const Matrix34f&)` main+0xDE12F4, `setPosition` main+0xDE1260: move the controller's body (+0x8, or +0x298 while fixed) with the RigidBody functions above
+- Status: ✅ verified in-game 2026-12-21 ([follow test](../test-reports/2026-12-21_002100-follow.md))
+- How found: RigidBody's pair are the only two functions that load `[x0+0xB8]` and jump through vtable slots 0x10/0x18 after a full NaN check. The controller's pair are the only neighbouring functions calling them; their 30 and 20 callers all call main+0x1059788 first, which matches `Actor::getCharacterController` in the decomp. Names and sizes match the decomp's 1.5.0 function list (`ksys::phys::CharacterController::setTransform`, 156 bytes).
+- Verified by: writing only `Actor::mMtx` is undone every frame. With the rigid body, the apple follows Link; with the character controller, the traveller, Beedle and the cucco do too.
+- Notes: the game copies `mMtx` back from physics each frame, so always move the body or controller.
+
 ## 2026-12-20: once-per-frame hook and first spawn on 1.0.0
 - Value (1.0.0):
   - controller update (once per frame, `MainThread`): main+0xA30964, vtable slot main+0x1962728. It is the only caller of all five `nn::hid::GetNpadState` imports. (main+0xA3083C, the method before it, never runs.)

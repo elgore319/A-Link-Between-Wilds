@@ -3,8 +3,8 @@
  *
  * Loaded into Breath of the Wild by exlaunch (as subsdk9). Milestones:
  *   1. Start the network thread and join the server.              <- done
- *   2. Send our real position, read via the PlayerInfo pointer chain. <- awaiting in-game test
- *   3. Draw the other players.                                    <- next
+ *   2. Send our real position, read via the PlayerInfo pointer chain. <- done
+ *   3. Draw the other players (game/stand_ins.hpp).               <- stand-ins work
  */
 #include "lib.hpp"
 #include "program/loggers.hpp"
