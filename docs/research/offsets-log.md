@@ -17,13 +17,52 @@ Entry template:
 
 ---
 
+## 2026-12-21: a second Link (Dm_AlbwLink) on 1.0.0
+- Value (1.0.0): no new code offsets. Data facts:
+  - Only `GameROMPlayer` and `PauseMenuPlayer` use Link's resources; `GameROMPlayer`'s pack is inside `Pack/TitleBG.pack`.
+  - A new actor pack needs `ResourceSizeTable` entries (it and the files in it); without them `requestCreateActor` succeeds but the handle never becomes ready.
+  - Link's model has (at least) two body AS slots: slot 0 poses legs and root, slot 1 the body from the spine up. An empty slot 1 leaves the upper body in its bind pose.
+- Status: ✅ verified in-game 2026-12-21 ([report](../test-reports/2026-12-21_134319-m1.md)).
+- How found: the RomFS read straight from the .nsp (`tools/nsp_romfs.py`); the actor recipe follows other co-op mods (decision 0014).
+
+## 2026-12-21: animations (AS) on 1.0.0
+- Value (1.0.0):
+  - `Actor::mASList` +0x560
+  - `ASList::setASByName(this, const SafeString& name, int slot, int index, bool, float, float)` main+0xFD8FC8 (211 callers)
+  - get the current AS name: main+0xFDA4D4 `(ASList*, int slot, int index) -> SafeString*`
+- Status: ✅ verified in-game 2026-12-21 ([report](../test-reports/2026-12-21_004627-m1.md)): `Walk` and `Run` play on the travelling Hylian.
+- How found: the AS names `"Wait"` and `"Walk"` in the code are mostly passed to two functions. main+0x1044484 is the AI actions' helper: it loads `[[action+8]+0x560]` (the actor's AS list), gets the current name with main+0xFDA4D4, and calls main+0xFD8FC8 only if the name differs. main+0xFD8FC8 itself walks the AS list's slots (+0xB8 count, +0xC0 array of 0x50-byte entries), looks the name up and applies it, matching the decomp's `ASList::setASByName` (208 bytes in 1.5.0, 220 here). Most callers pass slot 0, index 0, `true`, -1.0, -1.0.
+- Notes: setting the AS that's already playing would restart it, so check first, as the game does.
+
+## 2026-12-21: moving actors on 1.0.0
+- Value (1.0.0):
+  - `phys::RigidBody::setTransform(this, const Matrix34f&, bool propagate)` main+0xE10248 (176 callers); `RigidBody::setPosition` main+0xE10360. Both NaN-check their input, then call `MotionAccessor` (RigidBody +0xB8) vtable slot 2 / 3.
+  - `Actor::mMainBody` +0x190
+  - `Actor::getCharacterController` main+0x1059788: `[actor+0x578 (mPhysics)] + 0x80`
+  - `phys::CharacterController::setTransform(this, const Matrix34f&)` main+0xDE12F4, `setPosition` main+0xDE1260: move the controller's body (+0x8, or +0x298 while fixed) with the RigidBody functions above
+- Status: ✅ verified in-game 2026-12-21 ([follow test](../test-reports/2026-12-21_002100-follow.md))
+- How found: RigidBody's pair are the only two functions that load `[x0+0xB8]` and jump through vtable slots 0x10/0x18 after a full NaN check. The controller's pair are the only neighbouring functions calling them; their 30 and 20 callers all call main+0x1059788 first, which matches `Actor::getCharacterController` in the decomp. Names and sizes match the decomp's 1.5.0 function list (`ksys::phys::CharacterController::setTransform`, 156 bytes).
+- Verified by: writing only `Actor::mMtx` is undone every frame. With the rigid body, the apple follows Link; with the character controller, the traveller, Beedle and the cucco do too.
+- Notes: the game copies `mMtx` back from physics each frame, so always move the body or controller.
+- Also: `BaseProc::deleteLater(this, DeleteReason)` main+0x103BC3C (122 callers). Found by shifting the 1.5.0 address by the `isProcReady` difference and matching its shape (state 3 check, two name reads, `isHighPriorityThread`, lock, `setProcFlag`, `onDeleteRequested_` at vtable +0x58). Verified 2026-12-21: deleting a stand-in when its player leaves removes it cleanly.
+
+## 2026-12-20: once-per-frame hook and first spawn on 1.0.0
+- Value (1.0.0):
+  - controller update (once per frame, `MainThread`): main+0xA30964, vtable slot main+0x1962728. It is the only caller of all five `nn::hid::GetNpadState` imports. (main+0xA3083C, the method before it, never runs.)
+  - `BaseProcHandle::isProcReady` main+0x103D888 (unit state == 2), `getProc` main+0x103DB10 (unit +0x10), `releaseAndWakeProc` main+0x103DBE8
+  - `InstParamPack` vtable GOT slot main+0x22645B8, `Buffer` clear main+0xC4ECEC, `SafeString` vtable GOT slot main+0x2264288, spawn heap owner GOT slot main+0x22645C8 (heap at +0x28)
+- Status: ✅ verified in-game 2026-12-20 ([report](../test-reports/2026-12-20_161741-m1.md))
+- How found: the hid imports' PLT stubs lead to the controller update. The wake step is what the game's own Epona code does after its request (main+0xA89F8..0xA8A94).
+- Verified by: hook counted 26–30 calls per second on `MainThread`. `requestCreateActor("Item_Fruit_A")` from the hook, then `releaseAndWakeProc` once ready: an apple appeared next to Link. Without the wake step the unit was created but nothing appeared.
+- Notes: `isProcReady` was already true on the frame after the request.
+
 ## 2026-12-20: how 1.0.0 calls requestCreateActor
 - Value (1.0.0), as done by the game when it spawns `GameRomHorseEpona` (call at main+0xA8C94):
   - `InstParamPack` on the stack (0xD8 bytes): vtable `[main+0x22645B8] + 0x10`, proc pointer 0 at +0x8, `Buffer` at +0x10, cleared with main+0xC4ECEC
   - position: `Buffer::add(&pos, SafeString("@P"), 12, 4)`; the `SafeString` is vtable `[main+0x2264288] + 0x10` plus the `char*`
   - heap: `*(*[main+0x22645C8] + 0x28)`; map object null; lane 2
   - handle: `BaseProcHandle`, 0x10 bytes, zeroed: unit pointer at +0, failed flag at +0x8
-- Status: 🔍 read from the code, not yet called
+- Status: ✅ used in-game 2026-12-20 (entry above)
 - How found: static analysis, same method as the entry below. `PlayerShockWave` (call at main+0x29F60C) uses the same heap and lane.
 - Notes: still needed is a game function that runs once per frame on the game's own thread, to spawn and move actors from. `PlayerInfo`'s two neighbours in main+0x709F64 are one-time setup, so they don't fit. Pick one by counting calls per second in a live run.
 

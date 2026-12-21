@@ -6,9 +6,8 @@
 
 namespace albw::game {
 
-    namespace {
-        /* True if [addr, addr + size) is mapped and readable in our process. */
-        bool IsReadable(uintptr_t addr, size_t size) {
+    /* True if [addr, addr + size) is mapped and readable in our process. */
+    bool IsReadable(uintptr_t addr, size_t size) {
             if (addr == 0 || addr + size < addr)
                 return false;
             uintptr_t cur = addr;
@@ -27,8 +26,9 @@ namespace albw::game {
                 cur = region_end;
             }
             return true;
-        }
+    }
 
+    namespace {
         bool ReadPtr(uintptr_t addr, uintptr_t& out) {
             if ((addr & 7) != 0 || !IsReadable(addr, sizeof(uintptr_t)))
                 return false;
@@ -59,6 +59,22 @@ namespace albw::game {
         float mtx[12];
         __builtin_memcpy(mtx, reinterpret_cast<const void*>(mtx_addr), sizeof(mtx));
         return SampleFromMtx34(mtx, out);
+    }
+
+    uintptr_t ReadPlayerActor() {
+        using namespace offsets;
+        uintptr_t info, actor;
+        if (!GetPlayerInfo(info) || !ReadPtr(info + PlayerInfoPlayerActor, actor))
+            return 0;
+        return actor;
+    }
+
+    bool ReadPlayerInWorld(PlayerSample& out) {
+        /* On the title screen the chain points at a placeholder while
+           PlayerInfo::mPlayerPos is still zero (run 2026-12-20). */
+        float info_pos[3];
+        return ReadPlayer(out) && ReadPlayerInfoPos(info_pos) &&
+               !(info_pos[0] == 0.0f && info_pos[1] == 0.0f && info_pos[2] == 0.0f);
     }
 
     bool ReadPlayerInfoPos(float out[3]) {

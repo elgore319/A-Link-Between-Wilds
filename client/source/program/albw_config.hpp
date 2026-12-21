@@ -45,6 +45,41 @@ namespace albw::config {
        test pattern if the chain turns out to be wrong. */
     constexpr bool ReadPlayerFromMemory = true;
 
+    /* Hook a once-per-frame game function and log its call rate and thread
+       (game/frame_probe.hpp). Needed for milestone 3, to spawn and move the
+       other players' stand-ins from the game's own thread. 1.0.0 only. */
+    constexpr bool RunFrameProbe = true;
+    /* Show each other player as a stand-in character that follows their
+       smoothed position (game/stand_ins.hpp). Needs RunFrameProbe. */
+    constexpr bool ShowRemotePlayers = true;
+    /* The stand-in: a second Link (decision 0014). Dm_AlbwLink isn't in the
+       game: tools/link_actor/build_link_actor.py makes it from the player's
+       own game files, as a RomFS mod. Without it, spawning fails and the log
+       says so. */
+    constexpr const char StandInActor[] = "Dm_AlbwLink";
+    /* Play idle / walk / run animations by the stand-in's speed (horizontal
+       units per frame, smoothed). The names are Dm_AlbwLink's own AS list
+       (tools/link_actor/build_link_actor.py CLIPS). */
+    constexpr bool AnimateStandIns = true;
+    constexpr float StandInWalkSpeed = 0.03f;
+    constexpr float StandInRunSpeed = 0.22f;
+    constexpr const char StandInIdleAS[] = "Wait";
+    constexpr const char StandInWalkAS[] = "Walk";
+    constexpr const char StandInRunAS[] = "Run";
+
+    /* Test build only: spawn each of FollowTestActors in a row in front of
+       Link, about 20 s after he appears, and keep moving them with him by
+       writing their transform every frame. Logs how much the game moves each
+       one between frames, to pick an actor that can stand in for a player.
+       (Run 2026-12-20: a single Item_Fruit_A spawned beside Link.) */
+    constexpr bool RunFollowTest = false;
+    constexpr const char* const FollowTestActors[] = {
+        "Item_Fruit_A",        /* apple: physics item, known to spawn */
+        "Npc_Road_001",        /* travelling Hylian NPC */
+        "Npc_TripMaster_00",   /* Beedle */
+        "Animal_Kokko_B",      /* cucco */
+    };
+
     /* While game offsets aren't filled in yet (see game_offsets.hpp), send a fake
        player walking in a circle so the network path can be tested end to end. */
     constexpr bool SendTestPatternWithoutOffsets = true;

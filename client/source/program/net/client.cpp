@@ -8,6 +8,8 @@
 #include "program/albw_config.hpp"
 #include "program/config/config_file.hpp"
 #include "program/game/player_reader.hpp"
+#include "program/game/frame_probe.hpp"
+#include "program/game/game_version.hpp"
 #include "program/loggers.hpp"
 #include "program/game/symbols.hpp"
 
@@ -335,6 +337,8 @@ namespace albw::net {
                 Logging.Log("[albw] player %d is at (%.1f, %.1f, %.1f)%s", i, pose.pos[0], pose.pos[1], pose.pos[2],
                             pose.fresh ? "" : " (not heard from lately)");
         }
+        if (config::RunFrameProbe && game::IsSupportedGame())
+            game::LogFrameProbe();
     }
 
     void Client::StepPlayerReader() {

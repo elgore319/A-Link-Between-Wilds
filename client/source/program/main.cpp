@@ -3,8 +3,8 @@
  *
  * Loaded into Breath of the Wild by exlaunch (as subsdk9). Milestones:
  *   1. Start the network thread and join the server.              <- done
- *   2. Send our real position, read via the PlayerInfo pointer chain. <- awaiting in-game test
- *   3. Draw the other players.                                    <- next
+ *   2. Send our real position, read via the PlayerInfo pointer chain. <- done
+ *   3. Draw the other players (game/stand_ins.hpp).               <- stand-ins work
  */
 #include "lib.hpp"
 #include "program/loggers.hpp"
@@ -12,6 +12,7 @@
 #include "program/game/game_offsets.hpp"
 #include "program/game/game_version.hpp"
 #include "program/game/player_scan_runner.hpp"
+#include "program/game/frame_probe.hpp"
 #include "program/game/symbols.hpp"
 #include "program/net/client.hpp"
 #include <nn/os.hpp>
@@ -147,6 +148,9 @@ extern "C" void exl_main(void* x0, void* x1) {
                               : "[albw] unsupported game version, sending test pattern");
         client.EnableTestPattern();
     }
+
+    if (supported && albw::config::RunFrameProbe)
+        albw::game::InstallFrameHook();
 
     /* Too early to create threads here; see CreateThreadHook. */
     InstallThreadHooks();
