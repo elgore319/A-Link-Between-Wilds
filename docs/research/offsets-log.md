@@ -27,6 +27,7 @@ Entry template:
 - How found: RigidBody's pair are the only two functions that load `[x0+0xB8]` and jump through vtable slots 0x10/0x18 after a full NaN check. The controller's pair are the only neighbouring functions calling them; their 30 and 20 callers all call main+0x1059788 first, which matches `Actor::getCharacterController` in the decomp. Names and sizes match the decomp's 1.5.0 function list (`ksys::phys::CharacterController::setTransform`, 156 bytes).
 - Verified by: writing only `Actor::mMtx` is undone every frame. With the rigid body, the apple follows Link; with the character controller, the traveller, Beedle and the cucco do too.
 - Notes: the game copies `mMtx` back from physics each frame, so always move the body or controller.
+- Also: `BaseProc::deleteLater(this, DeleteReason)` main+0x103BC3C (122 callers). Found by shifting the 1.5.0 address by the `isProcReady` difference and matching its shape (state 3 check, two name reads, `isHighPriorityThread`, lock, `setProcFlag`, `onDeleteRequested_` at vtable +0x58). Verified 2026-12-21: deleting a stand-in when its player leaves removes it cleanly.
 
 ## 2026-12-20: once-per-frame hook and first spawn on 1.0.0
 - Value (1.0.0):

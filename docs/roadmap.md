@@ -23,7 +23,7 @@ Milestones are tracked as GitHub issues/milestones; this file is the overview. U
 - [x] Spawn a stand-in actor for each remote player ([decision 0013](decisions/0013-npc-stand-ins-for-remote-players.md); a travelling Hylian)
 - [x] Smooth remote players' movement from network state ([decision 0012](decisions/0012-smooth-remote-players.md); host-tested)
 - [x] Drive the stand-in actor from the smoothed state (fake player tested 2026-12-21)
-- [ ] Remove a stand-in when its player leaves
+- [x] Remove a stand-in when its player leaves (`BaseProc::deleteLater`, tested 2026-12-21)
 - [ ] Two real players on two machines
 - [ ] Handle area/map changes and loading screens
 
