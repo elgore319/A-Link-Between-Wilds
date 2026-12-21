@@ -33,6 +33,7 @@ namespace albw::game {
             bool has_last = false;   /* `last` holds a position we wrote */
             float speed = 0;         /* smoothed horizontal speed, units per frame */
             const char* anim = "";   /* the animation we last asked for */
+            unsigned frames = 0;     /* frames moved since it spawned */
         };
 
         StandIn s_stand_ins[ALBW_MAX_PLAYERS];
@@ -45,6 +46,8 @@ namespace albw::game {
                 s.speed = 0;
                 s.has_last = false;
                 s.vtable = 0;
+                s.frames = 0;
+                s.anim = "";
                 s.retry_wait = 0;
                 s.following = false;
             }
@@ -120,6 +123,8 @@ namespace albw::game {
                         s.spawn.Reset();
                         s.speed = 0;
                         s.has_last = false;
+                        s.frames = 0;
+                        s.anim = "";
                         break;
                     }
                     const float dx = pose.pos[0] - me.pos[0], dz = pose.pos[2] - me.pos[2];
@@ -133,6 +138,8 @@ namespace albw::game {
                         s.spawn.Reset();
                         s.speed = 0;
                         s.has_last = false;
+                        s.frames = 0;
+                        s.anim = "";
                         break;
                     }
                     if (dx * dx + dz * dz > MaxDistance * MaxDistance) {
@@ -154,8 +161,17 @@ namespace albw::game {
                         const char* want = s.speed < config::StandInWalkSpeed ? config::StandInIdleAS
                                          : s.speed < config::StandInRunSpeed  ? config::StandInWalkAS
                                                                               : config::StandInRunAS;
-                        SetActorAS(s.spawn.actor(), want);
-                        s.anim = want;
+                        /* Both body slots, started together so legs and arms
+                           stay in step: slot 1 left empty keeps the upper body in
+                           its bind pose (a T-pose, seen 2026-12-21). Wait a few
+                           frames after the spawn for the model to settle. */
+                        const char* up = GetActorAS(s.spawn.actor(), 1);
+                        if (++s.frames >= 6 && (__builtin_strcmp(want, s.anim) != 0 || up == nullptr ||
+                                                __builtin_strcmp(up, want) != 0)) {
+                            SetActorAS(s.spawn.actor(), want, 0);
+                            SetActorAS(s.spawn.actor(), want, 1);
+                            s.anim = want;
+                        }
                     }
                     break;
                 }
@@ -176,11 +192,13 @@ namespace albw::game {
             const StandIn& s = s_stand_ins[id];
             if (id == my_id || s.spawn.state() == ActorSpawn::State::Idle)
                 continue;
-            const char* playing = s.spawn.state() == ActorSpawn::State::Ready ? GetActorAS(s.spawn.actor()) : nullptr;
+            const bool ready = s.spawn.state() == ActorSpawn::State::Ready;
+            const char* playing = ready ? GetActorAS(s.spawn.actor(), 0) : nullptr;
+            const char* upper = ready ? GetActorAS(s.spawn.actor(), 1) : nullptr;
             Logging.Log("[albw] stand-in for player %d: %s, actor 0x%lx, last at (%.1f, %.1f, %.1f), "
-                        "speed %.3f/frame, asked '%s', playing '%s'%s",
+                        "speed %.3f/frame, asked '%s', playing '%s' / '%s'%s",
                         id, s.spawn.StateName(), s.spawn.actor(), s.last[0], s.last[1], s.last[2],
-                        s.speed, s.anim, playing ? playing : "?",
+                        s.speed, s.anim, playing ? playing : "?", upper ? upper : "?",
                         s.far ? ", too far to move" : (s.following ? "" : ", not moving"));
         }
     }

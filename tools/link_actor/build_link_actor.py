@@ -9,8 +9,8 @@ we make a new actor from the player's own game files:
 Having no physics, it goes where the mod writes its matrix, and it plays only the animations the mod asks for.
 
 Output: a RomFS layer (Actor/Pack/Dm_AlbwLink.sbactorpack, Actor/ActorInfo.product.sbyml with the new entry, and
-System/Resource/ResourceSizeTable.product.srsizetable without the ActorInfo entry, so the game sizes the bigger
-list itself). Nothing here is ever committed or shared: it is made of game data, and each player builds their own.
+System/Resource/ResourceSizeTable.product.srsizetable with room for the new and bigger files: the game sizes each
+file's load buffer from it, and a new actor pack without an entry never finished loading, 2026-12-21). Nothing here is ever committed or shared: it is made of game data, and each player builds their own.
 
 Usage:
   python build_link_actor.py --nsp <BotW 1.0.0 .nsp> --keys <prod.keys> --out <mod dir>/romfs
@@ -73,6 +73,9 @@ def set_str(obj, key, value):
     obj.params[key] = oead.aamp.Parameter(type(old)(value) if not isinstance(old, str) else value)
 
 
+RSTB_SLACK = 0x10000  # room added to each new or changed file's size (as other mods' table tools do)
+
+
 def make_pack(stole, player):
     w = oead.SarcWriter.from_sarc(stole)
     w.files.clear()
@@ -109,7 +112,9 @@ def make_pack(stole, player):
     w.files[f'Actor/ActorLink/{ACTOR}.bxml'] = link.to_binary()
     w.files[f'Actor/GeneralParamList/{ACTOR}.bgparamlist'] = gparam.to_binary()
     _, data = w.write()
-    return oead.yaz0.compress(data)
+    sizes = {f'Actor/Pack/{ACTOR}.bactorpack': len(data)}
+    sizes.update({name: len(bytes(d)) for name, d in w.files.items()})
+    return oead.yaz0.compress(data), sizes
 
 
 def make_actor_info(raw):
@@ -135,17 +140,25 @@ def make_actor_info(raw):
     return oead.yaz0.compress(oead.byml.to_binary(info, big_endian=False, version=2))
 
 
-def drop_rstb_entries(raw, paths):
-    """Remove entries from the (Switch, little-endian) ResourceSizeTable: the game then sizes those files itself."""
+def set_rstb_entries(raw, sizes):
+    """Set entries in the (Switch, little-endian) ResourceSizeTable: path (without the s of a compressed file) -> size."""
     data = oead.yaz0.decompress(raw) if raw[:4] == b'Yaz0' else raw
     magic, ncrc, nname = struct.unpack_from('<4sII', data, 0)
     assert magic == b'RSTB', magic
     crcs = [struct.unpack_from('<II', data, 12 + 8 * i) for i in range(ncrc)]
     off = 12 + 8 * ncrc
     names = [data[off + 132 * i:off + 132 * (i + 1)] for i in range(nname)]
-    drop = {zlib.crc32(p.encode()) for p in paths}
-    crcs = [c for c in crcs if c[0] not in drop]
-    names = [n for n in names if n[:128].rstrip(b'\0').decode() not in paths]
+    named = {n[:128].rstrip(b'\0').decode(): i for i, n in enumerate(names)}
+    table = dict(crcs)
+    for path, size in sizes.items():
+        size = (size + RSTB_SLACK + 31) & ~31
+        if path in named:  # (a name the crc table can't hold: crc collision)
+            i = named[path]
+            names[i] = names[i][:128] + struct.pack('<I', max(size, struct.unpack_from('<I', names[i], 128)[0]))
+        else:
+            h = zlib.crc32(path.encode())
+            table[h] = max(size, table.get(h, 0))
+    crcs = sorted(table.items())
     out = struct.pack('<4sII', b'RSTB', len(crcs), len(names)) + b''.join(struct.pack('<II', *c) for c in crcs) \
         + b''.join(names)
     return oead.yaz0.compress(out)
@@ -165,11 +178,14 @@ def main():
     title_bg = oead.Sarc(files['Pack/TitleBG.pack'])
     player = oead.Sarc(oead.yaz0.decompress(bytes(title_bg.get_file(PLAYER_PACK).data)))
 
+    pack, sizes = make_pack(stole, player)
+    info = make_actor_info(files['Actor/ActorInfo.product.sbyml'])
+    sizes['Actor/ActorInfo.product.byml'] = len(oead.yaz0.decompress(info))
     out = {
-        f'Actor/Pack/{ACTOR}.sbactorpack': make_pack(stole, player),
-        'Actor/ActorInfo.product.sbyml': make_actor_info(files['Actor/ActorInfo.product.sbyml']),
-        'System/Resource/ResourceSizeTable.product.srsizetable': drop_rstb_entries(
-            files['System/Resource/ResourceSizeTable.product.srsizetable'], ['Actor/ActorInfo.product.byml']),
+        f'Actor/Pack/{ACTOR}.sbactorpack': pack,
+        'Actor/ActorInfo.product.sbyml': info,
+        'System/Resource/ResourceSizeTable.product.srsizetable': set_rstb_entries(
+            files['System/Resource/ResourceSizeTable.product.srsizetable'], sizes),
     }
     for rel, data in out.items():
         dst = os.path.join(args.out, *rel.split('/'))

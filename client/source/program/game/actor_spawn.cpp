@@ -118,28 +118,26 @@ namespace albw::game {
         }
     }
 
-    const char* GetActorAS(uintptr_t actor) {
+    const char* GetActorAS(uintptr_t actor, int slot) {
         const uintptr_t list = ASListOf(actor);
-        if (list == 0)
+        if (list == 0 || slot < 0 || slot >= *reinterpret_cast<const int32_t*>(list + 0xB8))
             return nullptr;
         const auto* name = reinterpret_cast<const SafeString*>(
-            reinterpret_cast<uintptr_t (*)(uintptr_t, int, int)>(Main(offsets::ASListGetASName))(list, 0, 0));
+            reinterpret_cast<uintptr_t (*)(uintptr_t, int, int)>(Main(offsets::ASListGetASName))(list, slot, 0));
         if (name == nullptr || !IsReadable(reinterpret_cast<uintptr_t>(name), sizeof(SafeString)) ||
             name->str == nullptr || !IsReadable(reinterpret_cast<uintptr_t>(name->str), 1))
             return nullptr;
         return name->str;
     }
 
-    bool SetActorAS(uintptr_t actor, const char* name) {
+    bool SetActorAS(uintptr_t actor, const char* name, int slot) {
         const uintptr_t list = ASListOf(actor);
-        if (list == 0)
+        /* (+0xB8: the slot count, which setASByName checks too) */
+        if (list == 0 || slot < 0 || slot >= *reinterpret_cast<const int32_t*>(list + 0xB8))
             return false;
-        const char* now = GetActorAS(actor);
-        if (now != nullptr && __builtin_strcmp(now, name) == 0)
-            return true;
         SafeString s{Global<uintptr_t>(offsets::SafeStringVtableGot) + 0x10, name};
         reinterpret_cast<void (*)(uintptr_t, const SafeString&, int, int, bool, float, float)>(
-            Main(offsets::ASListSetASByName))(list, s, 0, 0, true, -1.0f, -1.0f);
+            Main(offsets::ASListSetASByName))(list, s, slot, 0, true, -1.0f, -1.0f);
         return true;
     }
 

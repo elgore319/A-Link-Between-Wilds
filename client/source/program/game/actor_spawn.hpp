@@ -43,9 +43,11 @@ namespace albw::game {
     /* Asks the game to delete the actor (BaseProc::deleteLater). Main thread only. */
     bool DeleteActor(uintptr_t actor);
 
-    /* The animation (AS) playing on slot 0, or nullptr. */
-    const char* GetActorAS(uintptr_t actor);
-    /* Plays `name` on slot 0 unless it's already playing. Main thread only.
-       False if the actor has no AS list (an unknown name is ignored by the game). */
-    bool SetActorAS(uintptr_t actor, const char* name);
+    /* The animation (AS) playing on `slot`, or nullptr. Link's model has two
+       body slots: 0 moves the legs and root, 1 the body from the spine up. */
+    const char* GetActorAS(uintptr_t actor, int slot = 0);
+    /* Plays `name` on `slot` (restarting it if it's already playing). Main
+       thread only. False if the actor has no AS list or not that many slots
+       (an unknown name is ignored by the game). */
+    bool SetActorAS(uintptr_t actor, const char* name, int slot = 0);
 }
